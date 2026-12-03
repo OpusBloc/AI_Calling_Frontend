@@ -7,6 +7,8 @@ type Props = {
   scheduled: unknown;
   total: unknown;
   loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
 };
 
 function countValue(value: unknown): number {
@@ -18,7 +20,7 @@ function countValue(value: unknown): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
 }
 
-export default function CampaignsStatCard({ running, scheduled, total: rawTotal, loading = false }: Props) {
+export default function CampaignsStatCard({ running, scheduled, total: rawTotal, loading = false, error = false, onRetry }: Props) {
   const activeCount = countValue(running);
   const total = Math.max(countValue(rawTotal), activeCount + countValue(scheduled));
   return (
@@ -26,9 +28,11 @@ export default function CampaignsStatCard({ running, scheduled, total: rawTotal,
       title="Campaigns"
       icon={<Megaphone size={22} />}
       tone="pink"
-      value={loading ? "-" : total}
+      value={total}
       label={`${activeCount} active`}
       loading={loading}
+      error={error}
+      onRetry={onRetry}
       compact
       href="/campaigns"
     />

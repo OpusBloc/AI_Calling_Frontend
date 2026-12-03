@@ -64,7 +64,7 @@ export default function WhatsAppMessagesTab() {
   });
 
   const messages = data ?? [];
-  const pagination = usePagination(messages, 5);
+  const pagination = usePagination(messages, 10);
   const closeDeliveryView = () => {
     setDeliveryView(null);
     setDeliveryId(null);

@@ -1,10 +1,11 @@
   "use client";
 
-  import type { Dispatch, SetStateAction } from "react";
+  import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { Info } from "lucide-react";
   import type { AgentDraft } from "@/lib/agentDraft";
   import { AGENT_LANGUAGES, type AgentModelOptions } from "@/lib/callingAgentApi";
-  import { ErrorBanner, Field, Select, TextArea, TextInput, errorMessage } from "@/components/ui";
+  import { Field, Select, TextArea, TextInput } from "@/components/ui";
+  import { showError } from "@/lib/toast";
   import { languageList } from "./agentEditorConstants";
 
   export default function AgentDetailsTab({
@@ -18,6 +19,10 @@ import { Info } from "lucide-react";
     isNew: boolean;
     modelOptions: { data: AgentModelOptions | undefined; isError: boolean; error: unknown };
   }) {
+    useEffect(() => {
+      if (modelOptions.isError) showError(modelOptions.error, "Couldn't load agent model options. Please try again.");
+    }, [modelOptions.error, modelOptions.isError]);
+
     return (
     <div className="blue-fields w-full max-w-none space-y-6">
 
@@ -137,9 +142,7 @@ import { Info } from "lucide-react";
           Choose the language model, speech-to-text provider and model, and text-to-speech provider and model. Sarvam is selected by default.
         </p>
       </div>
-      {modelOptions.isError ? (
-        <ErrorBanner message={errorMessage(modelOptions.error)} />
-      ) : (
+      {modelOptions.isError ? null : (
 
   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
 

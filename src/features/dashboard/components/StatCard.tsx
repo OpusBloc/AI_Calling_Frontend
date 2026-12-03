@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { SkeletonBoundary } from "@/components/skeletons";
 import { DashboardStatValueSkeleton, OverviewStatValueSkeleton } from "@/components/skeletons";
 
 const TONES = {
@@ -38,6 +37,9 @@ type OverviewProps = {
   icon: ReactNode;
   color: OverviewColor;
   loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  compact?: boolean;
   wrapSubtext?: boolean;
 };
 
@@ -48,6 +50,8 @@ type DashboardProps = {
   value: ReactNode;
   label: ReactNode;
   loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
   href?: string;
   compact?: boolean;
   wrapLabel?: boolean;
@@ -57,26 +61,31 @@ export default function StatCard(props: OverviewProps | DashboardProps) {
   if ("color" in props) {
     const colors = OVERVIEW_COLORS[props.color];
     return (
-      <article className="flex h-full min-h-[112px] min-w-0 flex-col gap-2 rounded-2xl border border-hairline bg-surface p-3 shadow-sm">
-        <div className={`flex w-full min-w-0 items-center gap-2.5 rounded-full px-4 py-2 text-sm font-medium ${colors.pill}`}>
-          <span className="flex shrink-0 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">
+      <article className={`flex h-full min-h-[112px] min-w-0 flex-col rounded-2xl border border-hairline bg-surface p-3 ${props.compact ? "" : "gap-2 shadow-sm"}`}>
+        <div className={`flex w-full min-w-0 items-center text-sm font-medium ${props.compact ? "h-8 shrink-0 gap-2 rounded-lg px-2" : "gap-2.5 rounded-full px-4 py-2"} ${colors.pill}`}>
+          <span className={`flex shrink-0 ${props.compact ? "" : "[&>svg]:h-4 [&>svg]:w-4"}`} aria-hidden="true">
             {props.icon}
           </span>
           <h3 className="truncate">{props.title}</h3>
         </div>
-        <div className="mt-auto min-w-0">
-          <SkeletonBoundary loading={!!props.loading} skeleton={<OverviewStatValueSkeleton />}>
+        <div className={`min-w-0 ${props.compact ? "min-h-[54px] flex-1 pt-2" : "mt-auto"}`}>
+          {props.error ? (
+            <div className="min-h-[48px] text-xs text-muted">
+              <p>Unable to load</p>
+              {props.onRetry && <button type="button" onClick={props.onRetry} className="mt-1 font-medium text-link hover:underline">Retry</button>}
+            </div>
+          ) : props.loading ? <OverviewStatValueSkeleton /> : (
             <>
-              <p className="break-words font-sans text-2xl font-semibold leading-7 tracking-tight text-heading tabular-nums">{props.value}</p>
-              <p className={`mt-1 text-xs text-muted ${props.wrapSubtext ? "min-h-8 whitespace-normal break-words" : "min-h-4 truncate"}`}>{props.subtext ?? "\u00a0"}</p>
+              <p className={props.compact ? "truncate text-xl font-bold tabular-nums font-numeric text-heading" : "break-words font-sans text-2xl font-semibold leading-7 tracking-tight text-heading tabular-nums"}>{props.value}</p>
+              <p className={`mt-1 text-xs text-muted ${props.compact ? "truncate" : props.wrapSubtext ? "min-h-8 whitespace-normal break-words" : "min-h-4 truncate"}`}>{props.subtext ?? "\u00a0"}</p>
             </>
-          </SkeletonBoundary>
+          )}
         </div>
       </article>
     );
   }
 
-  const { title, icon, tone, value, label, loading = false, href, compact = false, wrapLabel = false } = props;
+  const { title, icon, tone, value, label, loading = false, error = false, onRetry, href, compact = false, wrapLabel = false } = props;
 
   const content = (
     <div className={`flex h-full min-w-0 flex-col rounded-2xl border border-hairline bg-surface ${compact ? "p-3" : "p-4"}`}>
@@ -86,13 +95,18 @@ export default function StatCard(props: OverviewProps | DashboardProps) {
         </span>
         <span className="truncate">{title}</span>
       </div>
-      <div className={`min-w-0 flex-1 ${compact ? "pt-2" : "pt-3"}`}>
-        <SkeletonBoundary loading={loading} skeleton={<DashboardStatValueSkeleton />}>
+      <div className={`min-w-0 flex-1 ${compact ? "min-h-[54px] pt-2" : "min-h-[60px] pt-3"}`}>
+        {error ? (
+          <div className="min-h-[46px] text-xs text-muted">
+            <p>Unable to load</p>
+            {onRetry && <button type="button" onClick={onRetry} className="mt-1 font-medium text-link hover:underline">Retry</button>}
+          </div>
+        ) : loading ? <DashboardStatValueSkeleton /> : (
           <>
             <p className={`truncate font-bold tabular-nums font-numeric text-heading ${compact ? "text-xl" : "text-2xl"}`}>{value}</p>
             <p className={`${compact ? "mt-1" : "mt-1.5"} text-xs text-muted ${wrapLabel ? "whitespace-normal break-words" : "truncate"}`}>{label}</p>
           </>
-        </SkeletonBoundary>
+        )}
       </div>
     </div>
   );

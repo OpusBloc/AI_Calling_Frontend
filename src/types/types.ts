@@ -432,6 +432,7 @@ export type CallOutcomeResult = components["schemas"]["CallOutcomeResult"];
  */
 export interface PlivoNumber {
   phone_e164: string;
+  owner_user_id?: string | null;
   alias: string | null;
   active: boolean;
   number_type: string;

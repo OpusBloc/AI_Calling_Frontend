@@ -143,7 +143,7 @@ export const usePostCampaignCallOutcome = () => {
 export const usePlivoNumbers = () =>
   useQuery({
     queryKey: KEY,
-    queryFn: getPlivoNumbers,
+    queryFn: async () => (await getPlivoNumbers()).filter((number) => number.owner_user_id !== null),
   });
 
 export const usePlivoNumberCallStats = () =>

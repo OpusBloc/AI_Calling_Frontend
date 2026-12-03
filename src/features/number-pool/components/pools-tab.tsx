@@ -14,7 +14,7 @@ import {
   StatusBadge,
   Table,
   TableMessage,
-  Pagination,
+  TablePagination,
   usePagination,
 } from "@/components/ui";
 import { TableSkeleton, useSkeletonVisibility } from "@/components/skeletons";
@@ -37,7 +37,7 @@ export function PoolsTab() {
   const filtered = all.filter(
     (p) => !term || p.name.toLowerCase().includes(term) || p.phone_numbers.some((n) => n.includes(term)),
   );
-  const pagination = usePagination(filtered, 5);
+  const pagination = usePagination(filtered, 10);
   const unassigned = (numbers.data ?? []).filter((n) => !n.plivo_pool_id).length;
 
   return (
@@ -77,7 +77,7 @@ export function PoolsTab() {
       ) : (
         <div className="space-y-3">
           <SearchInput value={search} onChange={(value) => { setSearch(value); pagination.setPage(1); }} placeholder="Search pools or numbers" className="w-full sm:w-72" />
-          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />}>
+          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
             {filtered.length === 0 ? (
               <TableMessage cols={HEAD.length}>No pools match “{search}”.</TableMessage>
             ) : (
@@ -97,7 +97,6 @@ export function PoolsTab() {
               ))
             )}
           </Table>
-          <Pagination {...pagination} noun="pools" />
         </div>
       )}
 

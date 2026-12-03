@@ -1,5 +1,5 @@
 // src/lib/api.ts
-import { showErrorNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { clearToken, getToken, getUserIdFromToken, isTokenExpired, onAuthChange } from "@/lib/auth";
 import type {
   Campaign,
@@ -92,7 +92,7 @@ const endSession = () => {
   if (sessionEnded) return;
   sessionEnded = true;
   clearToken();
-  showErrorNotification("Please sign in again.", { title: "Session expired" });
+  showError(new ApiError("Session expired", 401), "Please sign in again.");
 };
 // Re-arm after the next sign-in
 onAuthChange(() => {
@@ -141,12 +141,10 @@ export async function api<T>(
   let res: Response;
   try {
     res = await fetchWithNetworkRetry(`${API_BASE}${path}`, init, method.toUpperCase() === "GET");
-  } catch {
+  } catch (error) {
     // Transient blips (ERR_NETWORK_CHANGED etc.) are retried first; only a persistent failure gets here
     if (notifyError) {
-      showErrorNotification("Couldn't reach the server. Check your connection and try again.", {
-        title: "Network error",
-      });
+      showError(error, "Couldn't reach the server. Check your connection and try again.");
     }
     throw new ApiError("Couldn't reach the server.", 0);
   }
@@ -161,7 +159,7 @@ export async function api<T>(
     const data = await res.json().catch(() => null);
     // Every failed endpoint call surfaces as a notification; callers still get the error
     const error = new ApiError(detailMessage(data?.detail, res.status), res.status, data?.detail);
-    if (notifyError) showErrorNotification(error.message, { title: "Request failed" });
+    if (notifyError) showError(error, "The request failed. Please try again.");
     throw error;
   }
   if (responseType === "response") return res as T;

@@ -45,7 +45,6 @@ import {
   useCampaignCalls,
   useCampaignClassificationCalls,
   useCampaignClassifications,
-  useCampaignIds,
   useCampaignReport,
   useCampaignUnclassifiedCalls,
   useClassifications,
@@ -55,7 +54,8 @@ import {
   useRepresentatives,
   useScheduleCampaign,
 } from "@/hooks/hooks";
-import { showErrorNotification, showSuccessNotification } from "@/hooks/useNotification";
+import { showSuccessNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import PageHeader from "@/components/PageHeader";
 import Portal from "@/components/ui/Portal";
@@ -93,7 +93,7 @@ import { CALL_COLUMNS } from "@/components/skeletons/table-columns";
 
 const OUTCOMES: CallOutcome[] = ["completed", "no_answer", "not_connected", "busy", "failed", "hung_up", "cancelled"];
 const CALL_HEAD = CALL_COLUMNS.map((column) => column.label);
-const CALL_PAGE_SIZES = [1, 5, 10, 15];
+const CALL_PAGE_SIZES = [10];
 const formatCallCost = (amount: number) => `₹${formatMoney(amount, 2)}`;
 const formatCallbackAtIST = (value: string | null | undefined) => {
   if (!value) return "-";
@@ -182,19 +182,17 @@ function CampaignDetails() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useTabParam(TABS.map((t) => t.id));
 
-  // Check the ID exists first so a bad link shows "not found" instead of a request error
-  const ids = useCampaignIds();
-  const exists = ids.data?.includes(id) ?? false;
-  const campaignQuery = useCampaign(id, ids.isSuccess && exists);
+  // Fetch the selected campaign immediately instead of waiting for a separate ID-list request.
+  const campaignQuery = useCampaign(id);
   const liveCallsAllocation = useLiveCallsAllocation();
   const plivoPools = usePlivoPools();
-  const report = useCampaignReport(id, campaignQuery.isSuccess);
- const costCalls = useCampaignCalls(id, campaignQuery.isSuccess && (tab === "costs" || tab === "overview" || tab === "calls"));
+  const needsCallData = tab === "overview" || tab === "calls" || tab === "costs";
+  const report = useCampaignReport(id, needsCallData);
+  const costCalls = useCampaignCalls(id, needsCallData);
   const schedule = useScheduleCampaign();
   const campaign = campaignQuery.data;
   const dispatch = useToggleDispatch(id, campaign?.name ?? "Campaign");
-  const pageLoading = ids.isLoading || (exists && campaignQuery.isLoading);
-  const showPageSkeleton = useSkeletonVisibility(pageLoading);
+  const pageLoading = campaignQuery.isLoading;
 
   const remove = useMutation({
     mutationFn: () => deleteCampaign(id),
@@ -218,14 +216,22 @@ function CampaignDetails() {
     </button>
   );
 
-  if (pageLoading || showPageSkeleton) return showPageSkeleton ? <CampaignDetailSkeleton /> : null;
+  if (pageLoading) return <CampaignDetailSkeleton />;
 
-  if (ids.isError || campaignQuery.isError) {
-    const err = (ids.error ?? campaignQuery.error) as Error;
+  if (campaignQuery.isError) {
+    const err = campaignQuery.error as Error & { status?: number };
+    if (err.status === 404) {
+      return (
+        <div className="mx-auto max-w-7xl space-y-8 px-6 py-6">
+          <PageHeader title="Campaign not found" leading={backButton} />
+          <EmptyState title="This campaign doesn't exist" text="It may have been deleted, or the link is wrong." />
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-7xl space-y-8 px-6 py-6">
         <PageHeader title="Campaign" leading={backButton} />
-        <ErrorState message={err.message} onRetry={() => (ids.isError ? ids.refetch() : campaignQuery.refetch())} />
+        <ErrorState message={err.message} onRetry={() => campaignQuery.refetch()} />
       </div>
     );
   }
@@ -619,7 +625,7 @@ function CampaignClassificationCalls({
   onBack: () => void;
 }) {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const calls = useCampaignClassificationCalls(campaignId, classificationId, {
@@ -654,7 +660,7 @@ function CampaignClassificationCalls({
 
 function CampaignUnclassifiedCalls({ campaignId, totalCalls, exportCategory, onBack }: { campaignId: string; totalCalls: number; exportCategory: string; onBack: () => void }) {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [status, setStatus] = useState("");
   const calls = useCampaignUnclassifiedCalls(campaignId, { page, page_size: pageSize, status: status || undefined });
 
@@ -844,6 +850,56 @@ function ClassificationCallsPanel({
               className="w-full"
             />
           </div>
+          <div ref={statusMenuRef} className="relative inline-block w-full text-left sm:w-auto">
+            <button
+              type="button"
+              aria-label={`Filter calls by status: ${status ? status.replaceAll("_", " ") : "All"}`}
+              aria-haspopup="listbox"
+              aria-expanded={statusMenuOpen}
+              aria-controls="classification-status-filter-menu"
+              onClick={(event) => {
+                event.stopPropagation();
+                setStatusMenuOpen((open) => !open);
+              }}
+              className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-md border border-gray-300 px-3 text-sm font-normal text-gray-700 hover:border-gray-400 sm:w-auto"
+            >
+              <span>Status: {status ? status.replaceAll("_", " ") : "All"}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+            {statusMenuOpen && statusMenuAnchor && (
+              <Portal>
+                <div
+                  id="classification-status-filter-menu"
+                  ref={statusOptionsMenuRef}
+                  role="listbox"
+                  aria-label="Filter by status"
+                  style={{ position: "fixed", left: statusMenuAnchor.left, top: statusMenuAnchor.top }}
+                  className="fixed z-[70] max-h-60 min-w-40 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-md dark:bg-slate-900"
+                >
+                  {[{ value: "", label: "All" }, ...statusOptions.map((option) => ({ value: option, label: option.replaceAll("_", " ") }))].map((option) => {
+                    const selected = status === option.value;
+                    return (
+                      <button
+                        key={option.value || "all"}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onStatusChange?.(option.value);
+                          setStatusMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-left text-xs text-gray-700 hover:text-black ${selected ? "font-medium" : "font-normal"}`}
+                      >
+                        <span>{option.label}</span>
+                        {selected && <Check size={14} aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Portal>
+            )}
+          </div>
           <ClassificationExportButton
             campaignId={campaignId}
             categoryId={exportCategoryId}
@@ -863,60 +919,11 @@ function ClassificationCallsPanel({
             text={search.trim() ? "Try another name or phone number." : "No call records are available yet."}
           />
         ) : (
-            <div className="blue-fields space-y-0">
+            <div className="blue-fields space-y-3">
             <Table className="blue-table !overflow-visible !rounded-none !border-b-0" headClassNames={["rounded-tl-lg", "", "", "", "rounded-tr-lg"]} head={[
               "Name",
               "Mobile number",
-              <div key="status-filter" ref={statusMenuRef} className="relative inline-block text-left normal-case tracking-normal">
-                <button
-                  type="button"
-                  aria-label={`Filter calls by status: ${status ? status.replaceAll("_", " ") : "All"}`}
-                  aria-haspopup="listbox"
-                  aria-expanded={statusMenuOpen}
-                  aria-controls="classification-status-filter-menu"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setStatusMenuOpen((open) => !open);
-                  }}
-                  className="inline-flex h-7 items-center gap-2 rounded-md border border-gray-300 px-2.5 text-xs font-normal text-gray-700 hover:border-gray-400"
-                >
-                  <span>Status: {status ? status.replaceAll("_", " ") : "All"}</span>
-                  <ChevronDown size={14} aria-hidden="true" />
-                </button>
-                {statusMenuOpen && statusMenuAnchor && (
-                  <Portal>
-                  <div
-                    id="classification-status-filter-menu"
-                    ref={statusOptionsMenuRef}
-                    role="listbox"
-                    aria-label="Filter by status"
-                    style={{ position: "fixed", left: statusMenuAnchor.left, top: statusMenuAnchor.top }}
-                    className="fixed z-[70] max-h-60 min-w-40 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-md dark:bg-slate-900"
-                  >
-                    {[{ value: "", label: "All" }, ...statusOptions.map((option) => ({ value: option, label: option.replaceAll("_", " ") }))].map((option) => {
-                      const selected = status === option.value;
-                      return (
-                        <button
-                          key={option.value || "all"}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onStatusChange?.(option.value);
-                            setStatusMenuOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-left text-xs text-gray-700 hover:text-black ${selected ? "font-medium" : "font-normal"}`}
-                        >
-                          <span>{option.label}</span>
-                          {selected && <Check size={14} aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  </Portal>
-                )}
-              </div>,
+              "Status",
               <SortHead
                 key="duration-sort"
                 label="Duration"
@@ -969,10 +976,10 @@ function ClassificationCallsPanel({
               ))}
             </Table>
 
-            <div className="flex flex-col gap-3 rounded-b-lg border-x border-b border-t border-hairline px-4 pb-4 pt-4 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 px-1 py-2 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-3">
                 <span aria-live="polite">
-                  Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, total)} of {total} calls
+                  Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, total)} of {total}
                 </span>
                 <label className="flex items-center gap-2">
                   <span>Rows</span>
@@ -983,11 +990,11 @@ function ClassificationCallsPanel({
               </div>
             {total > pageSize && (
               <div className="flex items-center justify-between gap-2 sm:justify-end">
-                <span>Page {page} of {pageCount} · {total} calls</span>
                 <div className="flex gap-2">
                   <Button size="sm" className="btn-blue-filled" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
                     Previous
                   </Button>
+                  <span className="inline-flex items-center whitespace-nowrap px-2 font-medium text-heading" aria-live="polite">Page {page} of {pageCount}</span>
                   <Button size="sm" className="btn-blue-filled" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
                     Next
                   </Button>
@@ -1046,9 +1053,7 @@ function ClassificationExportButton({
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       showSuccessNotification("The classification sheet has been downloaded.", { title: "Export complete" });
     } catch (error) {
-      showErrorNotification(error instanceof Error ? error.message : "The classification sheet could not be exported.", {
-        title: "Export failed",
-      });
+      showError(error, "The classification sheet could not be exported. Please try again.");
     } finally {
       setExporting(false);
     }
@@ -1269,7 +1274,7 @@ function CallsCard({
   const [callerNumberFilter, setCallerNumberFilter] = useState("all");
   const [poolFilter, setPoolFilter] = useState("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [selectedCallback, setSelectedCallback] = useState<CampaignCallbacksResponse["callbacks"][number] | null>(null);
   const callbacksQuery = useCampaignCallbacks(campaignId, filter === "callbacks");
@@ -1282,17 +1287,6 @@ const pathname = usePathname();
 const searchParams = useSearchParams();
 const openId = searchParams.get("call"); // popup is open when this is set
 const [selectedCallId, setSelectedCallId] = useState<string | null>(null); // "Last opened" highlight
-
-useEffect(() => {
-  const media = window.matchMedia("(min-width: 768px)");
-  const updatePageSize = () => {
-    setPageSize(media.matches ? 20 : 5);
-    setPage(1);
-  };
-  updatePageSize();
-  media.addEventListener("change", updatePageSize);
-  return () => media.removeEventListener("change", updatePageSize);
-}, []);
 
 const openCall = (callId: string) => {
   const params = new URLSearchParams(searchParams.toString()); // keeps tab=calls
@@ -1750,30 +1744,38 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
         (filter !== "callbacks" && (loading || list.length > 0))
       ) && (filter === "callbacks" ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3 pt-2">
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <span>Rows</span>
-            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-              {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+            <span className="tnum" aria-live="polite">Showing {callbackItems.length === 0 ? 0 : (callbackPage - 1) * pageSize + 1}-{Math.min(callbackPage * pageSize, callbackItems.length)} of {callbackItems.length}</span>
+            <label className="flex items-center gap-2">
+              <span>Rows</span>
+              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+                {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          </div>
           {callbackItems.length > pageSize && (
             <nav aria-label="Callbacks pagination" className="flex items-center gap-2">
               <button type="button" disabled={callbackPage <= 1} onClick={() => setPage(callbackPage - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
+              <span className="whitespace-nowrap px-2 text-center text-sm font-medium text-heading" aria-live="polite">Page {callbackPage} of {callbackPageCount}</span>
               <button type="button" disabled={callbackPage >= callbackPageCount} onClick={() => setPage(callbackPage + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
             </nav>
           )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3 pt-2">
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <span>Rows</span>
-            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-              {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+            <span className="tnum" aria-live="polite">Showing {pagination.total === 0 ? 0 : pagination.start + 1}-{Math.min(pagination.start + pagination.pageSize, pagination.total)} of {pagination.total}</span>
+            <label className="flex items-center gap-2">
+              <span>Rows</span>
+              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+                {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          </div>
           {pagination.total > pagination.pageSize && (
             <nav aria-label="Calls pagination" className="flex items-center gap-2">
               <button type="button" disabled={pagination.page <= 1} onClick={() => pagination.setPage(pagination.page - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
+              <span className="whitespace-nowrap px-2 text-center text-sm font-medium text-heading" aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
               <button type="button" disabled={pagination.page >= pagination.pageCount} onClick={() => pagination.setPage(pagination.page + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
             </nav>
           )}

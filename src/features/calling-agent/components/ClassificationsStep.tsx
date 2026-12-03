@@ -81,7 +81,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
   const [formError, setFormError] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
 
   const [viewingCalls, setViewingCalls] = useState<{
     classificationId?: string | null;
@@ -328,7 +328,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
       )}
 
       {/* Table card */}
-      <div className="overflow-hidden rounded-2xl border border-[var(--classification-border)] bg-[var(--classification-surface)]">
+      <div className="overflow-hidden rounded-2xl border border-[var(--classification-border)] bg-white dark:bg-surface">
         <AccordionList loading={!isNew && summary.isLoading} items={visible.map((c) => ({
           id: c.id,
           avatar: c.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join(""),
@@ -347,7 +347,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
             { label: "Delete", onClick: () => handleDelete(c), danger: true, disabled: pending },
           ],
         }))} empty={!isNew && summary.isError ? summary.error.message : "No classifications yet. Use ‘New classification’ to add one, or continue without them."} />
-        <table className="hidden w-full table-fixed border-collapse md:table">
+        <table className="app-table hidden w-full table-fixed border-collapse md:table">
           <colgroup>{CLASSIFICATION_COLUMNS.map((column, index) => <col key={column.label || index} style={{ width: column.width }} />)}</colgroup>
           <thead>
             <tr className="border-b border-[var(--classification-divider)]">
@@ -376,7 +376,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
               </tr>
             )}
             {visible.map((c) => (
-              <tr key={c.id} className="border-b border-[var(--classification-divider)] last:border-0 hover:bg-[var(--classification-divider)]">
+              <tr key={c.id} className="border-b border-[var(--classification-divider)] bg-white last:border-0 hover:bg-blue-50 active:bg-blue-100 dark:bg-surface dark:hover:bg-blue-950/40 dark:active:bg-blue-950/60">
                 <td className="break-words px-5 py-4 align-top text-sm font-semibold text-[var(--classification-heading)] [overflow-wrap:anywhere]">
                   {c.name}
                 </td>
@@ -427,8 +427,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
       </div>
 
       {/* Footer / pagination */}
-      {total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--classification-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--classification-muted)]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-xs">
               {total === 0 ? 0 : start + 1}–{Math.min(start + pageSize, total)} of {total} classifications
@@ -436,7 +435,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
             <label className="flex items-center gap-2 text-xs">
               <span>Rows</span>
               <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                {[1, 5, 10, 15].map((size) => <option key={size} value={size}>{size}</option>)}
+                {[10].map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
@@ -453,8 +452,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
               </Button>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {viewingCalls && agentId && (
         <ClassificationCallsDrawer

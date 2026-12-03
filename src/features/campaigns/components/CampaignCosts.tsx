@@ -16,6 +16,7 @@ import {
   Card,
   ErrorState,
   Table,
+  TablePagination,
   TableMessage,
   formatDuration,
 } from "@/components/ui";
@@ -80,7 +81,7 @@ export default function CampaignCosts({
     queryFn: () => getCallCosts(1, RECENT_LIMIT),
     retry: false,
   });
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: CostSortKey; dir: "asc" | "desc" } | null>(null);
 
@@ -339,7 +340,24 @@ export default function CampaignCosts({
         description="Newest first. AI costs include speech-to-text, model, and text-to-speech."
       >
         <div className="space-y-3">
-          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense>
+          <SelectMenu
+            label="Sort by"
+            value={sort?.key ?? "newest"}
+            onChange={(value) => {
+              setPage(1);
+              setSort(value === "newest" ? null : { key: value as CostSortKey, dir: sort?.dir ?? "asc" });
+            }}
+            options={[
+              { value: "newest", label: "Newest first" },
+              { value: "duration", label: "Duration" },
+              { value: "ai", label: "AI cost" },
+              { value: "plivo", label: "Plivo cost" },
+              { value: "total", label: "Total cost" },
+            ]}
+            className="w-full"
+            showNativeSelect={false}
+          />
+          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense footer={<TablePagination total={rows.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />}>
             {rows.length === 0 ? (
               <TableMessage cols={HEAD.length}>
                 No calls in this campaign have been costed yet. Costs appear
@@ -384,72 +402,6 @@ export default function CampaignCosts({
               })
             )}
           </Table>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <SelectMenu
-              label="Sort by"
-              value={sort?.key ?? "newest"}
-              onChange={(value) => {
-                setPage(1);
-                setSort(value === "newest" ? null : { key: value as CostSortKey, dir: sort?.dir ?? "asc" });
-              }}
-              options={[
-                { value: "newest", label: "Newest first" },
-                { value: "duration", label: "Duration" },
-                { value: "ai", label: "AI cost" },
-                { value: "plivo", label: "Plivo cost" },
-                { value: "total", label: "Total cost" },
-              ]}
-              className="w-full"
-              showNativeSelect={false}
-            />
-            <button
-              type="button"
-              aria-label={sort?.dir === "desc" ? "Sort ascending" : "Sort descending"}
-              title={sort?.dir === "desc" ? "Sort ascending" : "Sort descending"}
-              onClick={() => {
-                setPage(1);
-                setSort((current) => current
-                  ? { ...current, dir: current.dir === "asc" ? "desc" : "asc" }
-                  : { key: "duration", dir: "asc" });
-              }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-hairline-strong bg-surface-input text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-blue-400"
-            >
-              {sort?.dir === "desc" ? <ArrowDown size={18} aria-hidden /> : <ArrowUp size={18} aria-hidden />}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-1 pt-3">
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <span>Rows</span>
-              <select
-                value={pageSize}
-                onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
-                className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
-              >
-                {[1, 5, 10, 15].map((size) => <option key={size} value={size}>{size}</option>)}
-              </select>
-            </label>
-            {pageCount > 1 && (
-              <nav aria-label="Cost calls pagination" className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setPage(currentPage - 1)}
-                  className="btn-blue-filled inline-flex min-h-10 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="whitespace-nowrap text-sm font-medium text-muted" aria-live="polite">Page {currentPage} of {pageCount}</span>
-                <button
-                  type="button"
-                  disabled={currentPage >= pageCount}
-                  onClick={() => setPage(currentPage + 1)}
-                  className="btn-blue-filled inline-flex min-h-10 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </nav>
-            )}
-          </div>
         </div>
       </Card>
     </>

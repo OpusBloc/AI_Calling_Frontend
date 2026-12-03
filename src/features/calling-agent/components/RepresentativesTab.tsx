@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Pencil, PhoneForwarded, Plus } from "lucide-react";
 
 import { showSuccessNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { DeleteIconButton } from "@/components/ui/ActionIconButtons";
 import {
@@ -18,7 +19,6 @@ import {
   Badge,
   Button,
   EmptyState,
-  ErrorBanner,
   ErrorState,
   IconButton,
   Pagination,
@@ -46,7 +46,6 @@ export default function RepresentativesTab() {
   const showLoadingSkeleton = useSkeletonVisibility(loading && !data);
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   const reps = data ?? [];
@@ -55,17 +54,16 @@ export default function RepresentativesTab() {
     ? reps.filter((rep) => [rep.name, rep.phone_e164, rep.active ? "active" : "inactive", formatDate(rep.updated_at)]
         .some((value) => value.toLowerCase().includes(query)))
     : reps;
-  const pagination = usePagination(filteredReps, 5);
+  const pagination = usePagination(filteredReps, 10);
 
   const run = async (id: string, action: () => Promise<unknown>, success: [title: string, message: string]) => {
     setBusyId(id);
-    setActionError(null);
     try {
       await action();
       showSuccessNotification(success[1], { title: success[0] });
       await reload();
     } catch (err) {
-      setActionError(errorMessage(err));
+      showError(err, "Couldn't update the transfer agent. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -118,13 +116,7 @@ export default function RepresentativesTab() {
       </div>
 
       <div className="space-y-3">
-        <ErrorBanner
-          message={
-            error === "Not Found"
-              ? "The backend doesn't have the call transfer API yet. Pull the latest backend code and restart it."
-              : (error ?? actionError)
-          }
-        />
+
 
         {(loading && !data) || showLoadingSkeleton ? (
           <Table head={REPRESENTATIVE_COLUMNS.map((column) => column.label)} columns={REPRESENTATIVE_COLUMNS} loading skeleton={<TableSkeleton columns={REPRESENTATIVE_COLUMNS} />}>

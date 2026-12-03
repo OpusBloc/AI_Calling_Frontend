@@ -201,7 +201,7 @@ function LeadPreviewTable({ rows }: { rows: LeadPreview[] }) {
           { label: "Name", value: row.name || "-" },
         ],
       }))} />
-      <table className="hidden w-full table-fixed text-left text-sm md:table">
+      <table className="app-table hidden w-full table-fixed text-left text-sm md:table">
         <thead className="bg-raised text-xs uppercase tracking-wide text-muted"><tr><th className="w-1/2 px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Name</th></tr></thead>
         <tbody className="divide-y divide-hairline">
           {rows.slice(0, 5).map((row, index) => <tr key={`${index}-${row.phone}`}><td className="truncate px-3 py-2 text-body">{row.phone || "-"}</td><td className="truncate px-3 py-2 text-body">{row.name || "-"}</td></tr>)}

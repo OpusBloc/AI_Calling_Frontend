@@ -17,9 +17,9 @@ import {
   ErrorState,
   IconButton,
   LinkRow,
-  Pagination,
   SearchInput,
   Table,
+  TablePagination,
   TableMessage,
   StatusBadge,
   formatDate,
@@ -73,7 +73,7 @@ export default function CampaignsTab() {
   const filtered = all.filter(
     (c) => (status === "all" || c.status === status) && (!term || c.name.toLowerCase().includes(term)),
   );
-  const pagination = usePagination(filtered, 5);
+  const pagination = usePagination(filtered, 10);
 
   const remove = useMutation({
     mutationFn: (campaign: Campaign) => deleteCampaign(campaign.id),
@@ -138,7 +138,7 @@ export default function CampaignsTab() {
         <div className="w-full sm:ml-auto sm:w-auto">{newButton}</div>
       </div>
 
-      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />}>
+      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
         {filtered.length === 0 ? (
           <TableMessage cols={HEAD.length}>
             No campaigns match.{" "}
@@ -155,7 +155,7 @@ export default function CampaignsTab() {
           </TableMessage>
         ) : (
           pagination.pageItems.map((c) => (
-            <LinkRow key={c.id} href={`/campaigns/${encodeURIComponent(c.id)}`}>
+            <LinkRow key={c.id} href={`/campaigns/${encodeURIComponent(c.id)}`} onNavigate={() => queryClient.setQueryData(["campaigns", c.id], c)}>
               <td className="max-w-xs px-4 py-3">
                 <span className="block truncate font-medium text-heading">{c.name}</span>
 
@@ -185,7 +185,6 @@ export default function CampaignsTab() {
           ))
         )}
       </Table>
-      <Pagination {...pagination} noun="campaigns" mobileCompact hidePageNumbers showPageCount />
     </section>
   );
 }

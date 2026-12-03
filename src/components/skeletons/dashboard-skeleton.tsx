@@ -33,7 +33,7 @@ export function DashboardSkeleton() {
             <h2 className="text-sm font-semibold text-heading">Recent campaigns</h2>
             <span className="text-sm text-blue-600">View all</span>
           </div>
-          <table className="w-full">
+          <table className="app-table w-full">
             <thead className="sr-only">
               <tr>{DASHBOARD_CAMPAIGN_COLUMNS.map((column) => <th key={column.label}>{column.label}</th>)}</tr>
             </thead>

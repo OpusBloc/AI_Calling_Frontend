@@ -129,6 +129,7 @@ export function Table({
   columnClassNames,
   mobileListDense = false,
   mobileChevronLast = false,
+  footer,
 }: {
   head: ReactNode[];
   children?: ReactNode;
@@ -146,6 +147,7 @@ export function Table({
   columnClassNames?: string[];
   mobileListDense?: boolean;
   mobileChevronLast?: boolean;
+  footer?: ReactNode;
 }) {
   const items = mobileItems ?? buildAccordionItems(children, head);
   const accordion = mobileChevronLast ? items.map((item) => ({ ...item, chevronLast: true })) : items;
@@ -154,12 +156,12 @@ export function Table({
     <div
       className={clsx(
         "mobile-table-list no-scrollbar w-full min-w-0 overflow-x-auto bg-surface md:overflow-x-auto",
-        !bare && "md:rounded-lg md:border md:border-hairline md:shadow-sm",
+        !bare && (footer ? "rounded-lg border border-hairline shadow-sm" : "md:rounded-lg md:border md:border-hairline md:shadow-sm"),
         className,
       )}
     >
       <AccordionList items={accordion} empty={emptyContent} loading={loading} dense={mobileListDense} />
-      <table className="hidden w-full min-w-0 text-left text-sm md:table" aria-label={label}>
+      <table className="app-table hidden w-full min-w-0 text-left text-sm md:table" aria-label={label}>
         {columns && <colgroup>{columns.map((column, index) => <col key={column.label || `actions-${index}`} className={columnClassNames?.[index]} style={{ width: column.width }} />)}</colgroup>}
         <thead className="border-b border-hairline bg-raised text-[11px] uppercase tracking-[0.08em] text-muted">
           <tr>
@@ -196,6 +198,7 @@ export function Table({
           {children}
         </SkeletonBoundary>
       </table>
+      {footer}
     </div>
   );
 }
@@ -307,26 +310,36 @@ export function LinkRow({
   href,
   children,
   className,
+  onNavigate,
 }: {
   href: string;
   children: ReactNode;
   className?: string;
+  onNavigate?: () => void;
 }) {
   const router = useRouter();
+  const navigate = () => {
+    onNavigate?.();
+    router.push(href);
+  };
   return (
     <tr
       tabIndex={0}
+      onMouseEnter={() => router.prefetch(href)}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) router.prefetch(href);
+      }}
       onClick={(e) => {
         // Let buttons/links inside the row do their own thing
         if (
           (e.target as HTMLElement).closest("button, a, input, select, label")
         )
           return;
-        router.push(href);
+        navigate();
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget)
-          router.push(href);
+          navigate();
       }}
       className={clsx(
         "cursor-pointer align-middle outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--accent)]",
@@ -357,12 +370,84 @@ export function TableMessage({
 
 /* ------------------------------- Pagination ------------------------------- */
 
-export const PAGE_SIZES = [1, 5, 10, 15];
+export const PAGE_SIZES = [10];
+
+export function TablePagination({
+  total,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  pageSizes = PAGE_SIZES,
+  showingLabel,
+  className,
+  bordered = true,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  pageSizes?: readonly number[];
+  showingLabel?: ReactNode;
+  className?: string;
+  bordered?: boolean;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(Math.max(1, page), pageCount);
+  const start = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const end = Math.min(currentPage * pageSize, total);
+
+  return (
+    <div className={clsx("flex w-full flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-sm text-muted", bordered && "rounded-b-lg border-t border-hairline", className)}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="tnum" aria-live="polite">
+          {showingLabel ?? <>Showing {start}-{end} of {total}</>}
+        </span>
+        <label className="flex items-center gap-2">
+          <span>Rows</span>
+          <select
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
+          >
+            {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
+      </div>
+      {total > pageSize && (
+        <nav aria-label="Table pagination" className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Previous page"
+            onClick={() => onPageChange(currentPage - 1)}
+            disabled={currentPage <= 1}
+            className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+          >
+            <ChevronLeft size={16} aria-hidden /> Previous
+          </button>
+          <span className="whitespace-nowrap px-1 text-center font-medium text-heading" aria-live="polite">
+            Page {currentPage} of {pageCount}
+          </span>
+          <button
+            type="button"
+            aria-label="Next page"
+            onClick={() => onPageChange(currentPage + 1)}
+            disabled={currentPage >= pageCount}
+            className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+          >
+            Next <ChevronRight size={16} aria-hidden />
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+}
 
 /**
  * Client-side paging (the backend list endpoints return everything at once)
  */
-export function usePagination<T>(items: T[], initialSize = 5) {
+export function usePagination<T>(items: T[], initialSize = 10) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialSize);
 
@@ -415,8 +500,8 @@ export function Pagination({
   hidePageNumbers = false,
   showPageCount = false,
 }: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean; hidePageNumbers?: boolean; showPageCount?: boolean }) {
-  if (total === 0) return null;
   const end = Math.min(start + pageSize, total);
+  const rangeStart = total === 0 ? 0 : start + 1;
   const pageSizes = PAGE_SIZES;
 
   const pageButton =
@@ -427,7 +512,7 @@ export function Pagination({
       {mobileCompact && (
         <div className="w-full sm:hidden">
           <p className="tnum" aria-live="polite">
-            Showing {start + 1}-{end} of {total} {noun}
+            Showing {rangeStart}-{end} of {total} {noun}
           </p>
           <label className="mt-2 flex items-center gap-2">
             <span>Rows</span>
@@ -468,7 +553,7 @@ export function Pagination({
       )}
       <div className={clsx("items-center gap-3", mobileCompact ? "hidden sm:flex" : "flex")}>
         <span className="tnum" aria-live="polite">
-          {start + 1}–{end} of {total} {noun}
+          {rangeStart}–{end} of {total} {noun}
         </span>
         <label className="flex items-center gap-1.5">
           <span className="sr-only sm:not-sr-only">Rows</span>

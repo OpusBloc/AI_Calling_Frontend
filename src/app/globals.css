@@ -540,6 +540,64 @@
   --surface-hover: var(--fields-hover);
 }
 
+.agent-editor-white-controls {
+  --fields-input: #fff;
+}
+
+.agent-editor-white-controls input,
+.agent-editor-white-controls select,
+.agent-editor-white-controls textarea,
+.agent-editor-white-controls .app-table {
+  background-color: #fff !important;
+}
+
+.dark .agent-editor-white-controls {
+  --fields-input: var(--surface-input);
+}
+
+.dark .agent-editor-white-controls input,
+.dark .agent-editor-white-controls select,
+.dark .agent-editor-white-controls textarea,
+.dark .agent-editor-white-controls .app-table {
+  background-color: var(--surface) !important;
+}
+
+/* Shared data-table dimensions; keep padding, typography, and row heights aligned. */
+.app-table {
+  --app-table-row-height: 52px;
+  --app-table-header-height: 40px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.app-table thead tr {
+  height: var(--app-table-header-height);
+}
+
+.app-table thead th {
+  box-sizing: border-box;
+  height: var(--app-table-header-height);
+  padding: 0 12px;
+  font-size: 11px;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.app-table tbody tr {
+  height: var(--app-table-row-height);
+}
+
+.app-table tbody td {
+  box-sizing: border-box;
+  height: var(--app-table-row-height);
+  max-height: var(--app-table-row-height);
+  overflow: hidden;
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  vertical-align: middle;
+}
+
 .blue-table thead,
 .blue-table thead tr,
 .blue-table thead th {

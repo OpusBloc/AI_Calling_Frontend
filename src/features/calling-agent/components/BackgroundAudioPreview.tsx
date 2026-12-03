@@ -17,8 +17,7 @@ import {
   updateBackgroundAudioSettings,
   type BackgroundAudio,
 } from "@/lib/callingAgentApi";
-import { ErrorBanner, errorMessage } from "@/components/ui";
-import { showErrorNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import Portal from "@/components/ui/Portal";
 import VolumeDial from "./VolumeDial";
 
@@ -106,7 +105,7 @@ export function useBackgroundPreview({ agentId, speaker, language, text }: {
     } catch (error) {
       if (requestId !== requestRef.current) return;
       setLoadingTrackId(null);
-      showErrorNotification(errorMessage(error), { title: "Preview failed" });
+      showError(error, "Couldn't preview this voice. Please try another voice.");
     } finally {
       if (requestId === requestRef.current) setLoadingTrackId(null);
     }
@@ -361,7 +360,6 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
   const [playerUrl, setPlayerUrl] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [loadingPlayId, setLoadingPlayId] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
   const [deletingTrack, setDeletingTrack] = useState<BackgroundAudio | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -373,6 +371,12 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
     setEnabled(settings.data.enabled);
     setVolume(Math.min(5, Math.max(0, settings.data.volume)));
   }, [settings.data]);
+  useEffect(() => {
+    if (settings.error) showError(settings.error, "Couldn't load background audio settings. Please try again.");
+  }, [settings.error]);
+  useEffect(() => {
+    if (tracksQuery.error) showError(tracksQuery.error, "Couldn't load background audio tracks. Please try again.");
+  }, [tracksQuery.error]);
   useEffect(() => {
     if (playerUrl && audioRef.current) {
       audioRef.current.src = playerUrl;
@@ -400,7 +404,7 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
     },
     onError: (error) => {
       setEnabled(settings.data?.enabled ?? false);
-      showErrorNotification(errorMessage(error), { title: "Background audio settings failed" });
+      showError(error, "Couldn't save the background audio settings. Please try again.");
     },
   });
   const addTrack = useMutation({
@@ -411,12 +415,12 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
       if (fileInputRef.current) fileInputRef.current.value = "";
       await refreshTracks();
     },
-    onError: (error) => showErrorNotification(errorMessage(error), { title: "Track upload failed" }),
+    onError: (error) => showError(error, "Couldn't upload the audio file. Please try again."),
   });
   const patchTrack = useMutation({
     mutationFn: ({ id, body }: { id: string; body: FormData }) => updateBackgroundAudio(id, body),
     onSuccess: refreshTracks,
-    onError: (error) => showErrorNotification(errorMessage(error), { title: "Track update failed" }),
+    onError: (error) => showError(error, "Couldn't update the audio track. Please try again."),
   });
   const deleteTrack = useMutation({
     mutationFn: deleteBackgroundAudio,
@@ -434,7 +438,7 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
       await refreshTracks();
       setDeletingTrack(null);
     },
-    onError: (error) => showErrorNotification(errorMessage(error), { title: "Track deletion failed" }),
+    onError: (error) => showError(error, "Couldn't delete the audio track. Please try again."),
   });
   const replacePlayerSource = (blob: Blob, id: string, trackVolume = 5) => {
     if (playerUrlRef.current) URL.revokeObjectURL(playerUrlRef.current);
@@ -452,7 +456,6 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
       setPlayingId(null);
       return;
     }
-    setPreviewError(null);
     setLoadingPlayId(track.id);
     audioRef.current?.pause();
     setPlayingId(null);
@@ -465,8 +468,7 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
       replacePlayerSource(audio, track.id, latestTrack.volume);
     } catch (error) {
       if (requestId === audioRequestRef.current) {
-        setPreviewError(errorMessage(error));
-        showErrorNotification(errorMessage(error), { title: "Audio preview failed" });
+        showError(error, "Couldn't preview this audio. Please try again.");
       }
     } finally {
       if (requestId === audioRequestRef.current) setLoadingPlayId(null);
@@ -545,18 +547,6 @@ export default function BackgroundAudioPreview({ agentId, speaker, language, tex
           </button>
         </div>
       </header>
-
-      {(settings.error || tracksQuery.error || setCallSettings.error || addTrack.error || patchTrack.error || deleteTrack.error || previewError) && (
-        <div className="space-y-2">
-          {settings.error && <ErrorBanner message={errorMessage(settings.error)} />}
-          {tracksQuery.error && <ErrorBanner message={errorMessage(tracksQuery.error)} />}
-          {setCallSettings.error && <ErrorBanner message={errorMessage(setCallSettings.error)} />}
-          {addTrack.error && <ErrorBanner message={errorMessage(addTrack.error)} />}
-          {patchTrack.error && <ErrorBanner message={errorMessage(patchTrack.error)} />}
-          {deleteTrack.error && <ErrorBanner message={errorMessage(deleteTrack.error)} />}
-          {previewError && <ErrorBanner message={previewError} />}
-        </div>
-      )}
 
       <section className="order-2 rounded-lg border border-hairline bg-surface p-5 shadow-sm">
         <BackgroundVoiceList

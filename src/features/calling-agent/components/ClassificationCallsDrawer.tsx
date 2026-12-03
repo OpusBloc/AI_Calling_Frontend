@@ -26,7 +26,7 @@ export default function ClassificationCallsDrawer({
   embedded = false,
 }: ClassificationCallsDrawerProps) {
   const [page, setPage] = useState(1);
-  const pageSize = 20;
+  const pageSize = 10;
 
   const isUnclassified = !classificationId;
   const classCalls = useClassificationCalls(

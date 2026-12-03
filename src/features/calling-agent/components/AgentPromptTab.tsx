@@ -34,10 +34,9 @@ export default function AgentPromptTab({
         </p>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-[#dfe4ef] bg-white">
-        <nav
+      <nav
           aria-label="Prompt section navigation"
-          className="grid grid-cols-2 items-center gap-x-3 gap-y-3 border-b border-[#e6eaf3] bg-[#fafbfe] px-4 py-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-6 sm:py-3.5"
+          className="mb-3 grid grid-cols-2 items-center gap-x-3 gap-y-3 px-4 py-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-6 sm:py-3.5"
         >
           <div className="col-span-2 order-first flex flex-col items-center gap-1.5 sm:order-none sm:col-span-1 sm:col-start-2 sm:row-start-1">
             <div className="flex items-center gap-1.5" aria-label="Prompt progress">
@@ -67,7 +66,7 @@ export default function AgentPromptTab({
             title="Previous section"
             onClick={() => goToPromptIndex(promptIndex - 1)}
             disabled={promptIndex === 0}
-            className="btn-blue-filled order-2 inline-flex h-9 w-fit max-w-full items-center justify-self-start gap-1.5 rounded-lg px-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:order-none sm:col-start-1 sm:row-start-1 sm:px-3"
+            className="btn-blue-filled order-2 inline-flex h-9 w-fit max-w-full items-center justify-self-start gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:order-none sm:col-start-1 sm:row-start-1 sm:px-3"
           >
             <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" /> Previous section
           </button>
@@ -76,12 +75,12 @@ export default function AgentPromptTab({
             type="button"
             onClick={() => goToPromptIndex(promptIndex + 1)}
             disabled={promptIndex === AGENT_PARTS.length - 1}
-            className="btn-blue-filled order-3 inline-flex h-9 w-fit max-w-full items-center justify-self-end gap-1.5 rounded-lg px-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:order-none sm:col-start-3 sm:row-start-1 sm:px-3"
+            className="btn-blue-filled order-3 inline-flex h-9 w-fit max-w-full items-center justify-self-end gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:order-none sm:col-start-3 sm:row-start-1 sm:px-3"
           >
             Next section <ArrowRight size={14} strokeWidth={2.2} />
           </button>
-        </nav>
-
+      </nav>
+      <section className="overflow-hidden rounded-2xl border border-[#dfe4ef] bg-white">
         <div className="p-5 sm:p-6">
           <AgentPartEditor
             key={promptPart}

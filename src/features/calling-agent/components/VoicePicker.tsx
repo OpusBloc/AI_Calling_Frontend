@@ -25,7 +25,8 @@ import {
 import { deleteVoice, getVoice, listVoices } from "@/lib/api/voices";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { showSuccessNotification } from "@/hooks/useNotification";
-import { Button, ErrorBanner, ErrorState, SearchInput, TextInput } from "@/components/ui";
+import { showError } from "@/lib/toast";
+import { Button, ErrorState, SearchInput, TextInput } from "@/components/ui";
 import { DeleteIconButton } from "@/components/ui/ActionIconButtons";
 import { SkeletonBoundary, StockVoicesSkeleton, VoiceCardsSkeleton } from "@/components/skeletons";
 import { customVoicePreviewUrl } from "./VoiceDetailsDrawer";
@@ -325,6 +326,9 @@ export default function VoicePicker({
   const selectedCatalogVoice = voices.find((voice) => voice.voice_id === value);
   const currentVoiceName = selectedCustomVoice?.name ?? selectedCatalogVoice?.speaker ?? defaultVoice?.name;
   const previewLanguage = selectedCatalogVoice?.language_code ?? selectedCustomVoice?.language ?? agentLanguage;
+  useEffect(() => {
+    if (activePreview.error) showError(activePreview.error, "Couldn't preview this voice. Please try another voice.");
+  }, [activePreview.error]);
 
   const removeCustomVoice = useMutation({
     mutationFn: deleteVoice,
@@ -350,6 +354,10 @@ export default function VoicePicker({
       showSuccessNotification("The stock voice was removed from the catalog.", { title: "Voice deleted" });
     },
   });
+  const deleteError = removeCustomVoice.error ?? removeStockVoice.error ?? removeWholeCatalog.error;
+  useEffect(() => {
+    if (deleteError) showError(deleteError, "Couldn't delete this voice. Please try again.");
+  }, [deleteError]);
   const confirmVoiceDelete = async (voiceName: string, isStock: boolean, voiceId: string) => {
     const confirmed = await confirmDialog({
       title: isStock ? "Remove stock voice?" : "Delete custom voice?",
@@ -375,7 +383,6 @@ export default function VoicePicker({
     sampleListRef.current?.scrollTo({ top: 0 });
     void queryClient.removeQueries({ queryKey: samplesKey });
   };
-  const deleteError = removeCustomVoice.error ?? removeStockVoice.error ?? removeWholeCatalog.error;
 
   const upload = useMutation({
     mutationFn: (file: File) => {
@@ -387,6 +394,7 @@ export default function VoicePicker({
       await queryClient.invalidateQueries({ queryKey: voiceCatalogKey });
       showSuccessNotification("The voice list was replaced.", { title: "Voices imported" });
     },
+    onError: (error) => showError(error, "Couldn't upload the voice list. Please try again."),
   });
 
   return (
@@ -443,7 +451,6 @@ export default function VoicePicker({
           {greeting.trim() ? "Edit greeting" : "Add a greeting"}
         </button>
       </div>
-      {deleteError && <ErrorBanner message={deleteError instanceof Error ? deleteError.message : "The voice could not be deleted."} />}
       <>
           <div 
           className={clsx("grid min-w-0 grid-cols-1 gap-3 blue-fields", isPlivoProvider ? "md:grid-cols-[minmax(0,1fr)_10rem]" : "md:grid-cols-[minmax(0,1fr)_10rem_10rem]")}>
@@ -485,7 +492,7 @@ export default function VoicePicker({
             </button>
           </div>
 
-         <div className="space-y-3 rounded-lg bg-surface p-3">
+         <div className="space-y-3">
             {voiceSection !== "background" && (
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_140px_200px]">
               <div className="min-w-0">
@@ -510,7 +517,8 @@ export default function VoicePicker({
                 onSelect={() => onChange(value && known.includes(value) ? value : defaultVoice?.id ?? "")}
                 preview={activePreview}
                 compact
-                className="!h-12 !rounded-md !py-1 !overflow-hidden hover:!border-hairline hover:!bg-surface"
+                whiteBackground
+                className="!h-12 !rounded-md !py-1 !overflow-hidden !bg-white dark:!bg-surface hover:!border-hairline hover:!bg-white dark:hover:!bg-surface hover:!transform-none"
                 />
                 <p aria-hidden="true" className="mt-1 h-5 truncate text-xs text-muted-foreground">&nbsp;</p>
               </div>
@@ -570,7 +578,14 @@ export default function VoicePicker({
             )}
             {voiceSection === "background" && (
               <section id="voice-panel-background" role="tabpanel" aria-labelledby="voice-tab-background">
-                <BackgroundAudioPreview agentId={agentId} speaker={isPlivoProvider ? undefined : selectedCatalogVoice?.voice_id} language={previewLanguage} text={previewText} />
+                <BackgroundAudioPreview
+                  agentId={agentId}
+                  speaker={isPlivoProvider ? undefined : selectedCatalogVoice?.speaker.trim().toLowerCase() === "sanchita"
+                    ? "sanchita_en_companion"
+                    : selectedCatalogVoice?.speaker}
+                  language={previewLanguage}
+                  text={previewText}
+                />
               </section>
             )}
             {voiceSection === "samples" && (
@@ -726,7 +741,6 @@ export default function VoicePicker({
             </span>
             <span>Previews use “{SAMPLE_NAME}” in place of {"{{name}}"}.</span>
           </p>}
-          {voiceSection === "imported" && activePreview.error && <ErrorBanner message={`Couldn't play voice preview: ${activePreview.error}`} />}
       </>
 
       {adding && (

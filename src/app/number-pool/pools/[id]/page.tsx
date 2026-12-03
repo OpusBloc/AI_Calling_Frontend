@@ -50,7 +50,7 @@ export default function PlivoPoolPage() {
   const campaigns = useCampaigns();
   const [callCountOrder, setCallCountOrder] = useState<"normal" | "desc" | "asc">("normal");
   const [numberPage, setNumberPage] = useState(1);
-  const [numberPageSize, setNumberPageSize] = useState(5);
+  const [numberPageSize, setNumberPageSize] = useState(10);
   const showPoolSkeleton = useSkeletonVisibility(poolQuery.isLoading);
   const backButton = (
     <button
@@ -245,7 +245,7 @@ export default function PlivoPoolPage() {
                 <label className="flex items-center gap-2">
                   <span>Rows</span>
                   <select value={numberPageSize} onChange={(event) => { setNumberPageSize(Number(event.target.value)); setNumberPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                    {[1, 5, 10, 15].map((size) => <option key={size} value={size}>{size}</option>)}
+                    {[10].map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                 </label>
               </div>

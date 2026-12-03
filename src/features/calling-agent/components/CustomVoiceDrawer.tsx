@@ -5,7 +5,8 @@ import { useMutation } from "@tanstack/react-query";
 import { SkeletonBoundary, AudioPreviewSkeleton } from "@/components/skeletons";
 import { createVoice } from "@/lib/api/voices";
 import { showSuccessNotification } from "@/hooks/useNotification";
-import { Button, Drawer, ErrorBanner, Field, FileDrop, Select, TextInput } from "@/components/ui";
+import { showError } from "@/lib/toast";
+import { Button, Drawer, Field, FileDrop, Select, TextInput } from "@/components/ui";
 import { CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, LANGUAGES } from "./voicePickerShared";
 
 /* ------------------------------ Custom voice ------------------------------ */
@@ -61,6 +62,7 @@ export default function CustomVoiceDrawer({
       await onCreated(voiceId);
       showSuccessNotification(`"${name.trim()}" is ready and selected for this agent.`, { title: "Custom voice created" });
     },
+    onError: (error) => showError(error, "Couldn't upload the audio file. Please try again."),
   });
 
   const nameError =
@@ -102,7 +104,6 @@ export default function CustomVoiceDrawer({
           <p className="text-sm text-body">
             <span className="font-medium text-heading">{name.trim()}</span> is ready. Here it is saying your greeting:
           </p>
-          {previewError && <ErrorBanner message={previewError} />}
           {audioUrl ? (
             <SkeletonBoundary loading={previewLoading} skeleton={<AudioPreviewSkeleton />}>
               <audio
@@ -119,7 +120,9 @@ export default function CustomVoiceDrawer({
                 }}
                 onError={() => {
                   setPreviewLoading(false);
-                  setPreviewError("The voice was created, but its preview couldn't be played.");
+                  const message = "The voice was created, but its preview couldn't be played.";
+                  setPreviewError(message);
+                  showError(new Error(message), message);
                   setAudioUrl("");
                 }}
               />
@@ -130,15 +133,6 @@ export default function CustomVoiceDrawer({
         </div>
       ) : (
         <div className="space-y-4">
-          {create.isError && (
-            <ErrorBanner
-              message={
-                /audio validation/i.test(create.error.message)
-                  ? `Sarvam rejected this recording. Use a clear ${CLIP_MIN_SECONDS}–${CLIP_MAX_SECONDS} second clip of one person talking, with no music, background noise or silence at the start and end.`
-                  : create.error.message
-              }
-            />
-          )}
           <Field label="Voice name" required error={nameError}>
             <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="e.g. Poonam" />
           </Field>

@@ -10,9 +10,10 @@ import {
   testCallAgent,
 } from "@/lib/callingAgentApi";
 import { showSuccessNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { usePlivoNumberCallStats, usePlivoPools } from "@/hooks/hooks";
 import { FieldControlSkeleton, SkeletonBoundary } from "@/components/skeletons";
-import { Button, Drawer, ErrorBanner, Field, PhoneInput, Select, TextInput, errorMessage, isValidLocalNumber, toE164, useLoad } from "./ui";
+import { Button, Drawer, Field, PhoneInput, Select, TextInput, isValidLocalNumber, toE164, useLoad } from "./ui";
 import Portal from "@/components/ui/Portal";
 
 /**
@@ -40,9 +41,15 @@ export default function TestCallDrawer({
   const numberTriggerRef = useRef<HTMLButtonElement>(null);
   const [numberMenuAnchor, setNumberMenuAnchor] = useState<{ left: number; bottom: number; width: number } | null>(null);
   const [repId, setRepId] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
   const [result, setResult] = useState<TestCallResult | null>(null);
+
+  useEffect(() => {
+    if (loadError) showError(loadError, "Couldn't load agents. Please try again.");
+  }, [loadError]);
+  useEffect(() => {
+    if (pools.error) showError(pools.error, "Couldn't load caller number pools. Please try again.");
+  }, [pools.error]);
 
   const selectedId = agentId || agents?.[0]?.id || "";
   const fixedAgent = fixedAgentId ? agents?.find((a) => a.id === fixedAgentId) : null;
@@ -67,11 +74,10 @@ export default function TestCallDrawer({
 
   const handleCall = async () => {
     const number = toE164(phone);
-    if (!selectedId) return setError("Choose an agent to test.");
-    if (!isValidLocalNumber(phone)) return setError("Enter the 10-digit mobile number.");
-    if (poolId && !fromNumber) return setError("Select a caller number from the chosen pool.");
+    if (!selectedId) return showError(new Error("No agent selected."), "Choose an agent to test.");
+    if (!isValidLocalNumber(phone)) return showError(new Error("Invalid phone number."), "Enter the 10-digit mobile number.");
+    if (poolId && !fromNumber) return showError(new Error("No caller number selected."), "Select a caller number from the chosen pool.");
     setCalling(true);
-    setError(null);
     try {
       const res = await testCallAgent(selectedId, {
         phone: number,
@@ -82,7 +88,7 @@ export default function TestCallDrawer({
       setResult(res);
       showSuccessNotification(`Calling ${res.to} from ${res.from}.`, { title: "Test call started" });
     } catch (err) {
-      setError(errorMessage(err));
+      showError(err, "Couldn't start the test call. Please try again.");
     } finally {
       setCalling(false);
     }
@@ -104,7 +110,6 @@ export default function TestCallDrawer({
         </>
       }
     >
-      <ErrorBanner message={loadError ?? error ?? (pools.error ? errorMessage(pools.error) : null)} />
 
       {fixedAgentId ? (
         <Field label="Agent">
