@@ -223,6 +223,16 @@ import { Info } from "lucide-react";
               ...d,
               ttsProvider: provider,
               ttsModel: modelOptions.data?.tts_model?.[provider]?.[0] ?? "",
+              pace:
+                d.pace == null
+                  ? null
+                  : provider.trim().toLowerCase() === "plivo"
+                    ? Math.min(1.2, Math.max(0.7, d.pace))
+                    : Math.min(2, Math.max(0.5, d.pace)),
+              plivoTtsSampleRate:
+                provider.trim().toLowerCase() === "plivo"
+                  ? d.plivoTtsSampleRate ?? 8000
+                  : d.plivoTtsSampleRate,
             }));
           }}
           disabled={!modelOptions.data?.tts_provider?.length}
@@ -235,7 +245,18 @@ import { Info } from "lucide-react";
       <Field label="Text-to-speech model" hint="Select an available model.">
         <Select
           value={draft.ttsModel}
-          onChange={(e) => setDraft((d) => ({ ...d, ttsModel: e.target.value }))}
+          onChange={(e) => {
+            const model = e.target.value;
+            setDraft((d) => ({
+              ...d,
+              ttsModel: model,
+              plivoTtsSampleRate:
+                d.ttsProvider.trim().toLowerCase() === "plivo" &&
+                model.trim().toLowerCase() === "koyal-v1"
+                  ? d.plivoTtsSampleRate ?? 8000
+                  : d.plivoTtsSampleRate,
+            }));
+          }}
           disabled={!modelOptions.data?.tts_model?.[draft.ttsProvider]?.length}
         >
           {(modelOptions.data?.tts_model?.[draft.ttsProvider] ?? (draft.ttsModel ? [draft.ttsModel] : [])).map((model) => (

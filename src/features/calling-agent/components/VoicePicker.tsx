@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { Check, Eye, Loader2, Pause, Play, Plus, Trash2, UploadCloud, X } from "lucide-react";
 import { ActionProgressSkeleton } from "@/components/skeletons";
 import SelectMenu from "@/components/SelectMenu";
+import Portal from "@/components/ui/Portal";
 
 import {
   deleteVoiceCatalog,
@@ -24,7 +25,7 @@ import {
 import { deleteVoice, getVoice, listVoices } from "@/lib/api/voices";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { showSuccessNotification } from "@/hooks/useNotification";
-import { Button, ErrorBanner, ErrorState, Field, SearchInput, TextInput } from "@/components/ui";
+import { Button, ErrorBanner, ErrorState, SearchInput, TextInput } from "@/components/ui";
 import { DeleteIconButton } from "@/components/ui/ActionIconButtons";
 import { SkeletonBoundary, StockVoicesSkeleton, VoiceCardsSkeleton } from "@/components/skeletons";
 import { customVoicePreviewUrl } from "./VoiceDetailsDrawer";
@@ -48,25 +49,65 @@ const CustomVoiceDrawer = dynamic(() => import("./CustomVoiceDrawer"), {
 
 const VOICE_PAGE_SIZE = 24;
 const SAMPLE_PAGE_SIZE = 20;
-const PLIVO_LANGUAGES = [
-  ...Object.entries(AGENT_LANGUAGES).map(([code, label]) => [code, code === "en-IN" ? "English (India)" : label] as const),
-  ["en-GB", "English (UK)"],
-  ["en-US", "English (US)"],
-  ["en-AU", "English (Australia)"],
-] as const;
+const PLIVO_LANGUAGE_ALIASES: Record<string, string> = {
+  en: "en-IN",
+  "en-in": "en-IN",
+  "en-gb": "en-GB",
+  "en-us": "en-US",
+  "en-au": "en-AU",
+  hi: "hi",
+  "hi-in": "hi",
+  bn: "bn",
+  "bn-in": "bn",
+  ta: "ta",
+  "ta-in": "ta",
+  te: "te",
+  "te-in": "te",
+  mr: "mr",
+  "mr-in": "mr",
+  gu: "gu",
+  "gu-in": "gu",
+  kn: "kn",
+  "kn-in": "kn",
+};
+const PLIVO_LANGUAGE_LABELS: Record<string, string> = {
+  "en-IN": "English (India)",
+  "en-GB": "English (UK)",
+  "en-US": "English (US)",
+  "en-AU": "English (Australia)",
+  hi: "Hindi",
+  bn: "Bengali",
+  ta: "Tamil",
+  te: "Telugu",
+  mr: "Marathi",
+  gu: "Gujarati",
+  kn: "Kannada",
+};
 
 const normalizePlivoLanguage = (code: string) => {
   const normalized = code.trim().replaceAll("_", "-").toLowerCase();
   if (!normalized) return "";
-  const option = PLIVO_LANGUAGES.find(([language, label]) =>
-    language.toLowerCase() === normalized || label.toLowerCase() === normalized,
-  );
-  if (option) return option[0];
-  const indianLanguage = `${normalized.split("-")[0]}-IN`;
-  return PLIVO_LANGUAGES.some(([language]) => language.toLowerCase() === indianLanguage)
-    ? indianLanguage
-    : normalized;
+  return PLIVO_LANGUAGE_ALIASES[normalized] ?? normalized;
 };
+
+const normalizeSarvamLanguage = (code: string) => {
+  const normalized = code.trim().replaceAll("_", "-");
+  if (!normalized) return "";
+  const match = Object.entries(AGENT_LANGUAGES).find(
+    ([language, label]) =>
+      language.toLowerCase() === normalized.toLowerCase() ||
+      label.toLowerCase() === normalized.toLowerCase() ||
+      language.split("-")[0].toLowerCase() === normalized.toLowerCase(),
+  );
+  if (match) return match[0];
+  return normalized
+    .split("-")
+    .map((part, index) => index === 0 ? part.toLowerCase() : part.toUpperCase())
+    .join("-");
+};
+
+const plivoLanguageLabel = (code: string) =>
+  PLIVO_LANGUAGE_LABELS[code] ?? languageName(code.includes("-") ? code : `${code}-IN`);
 
 /**
  * Choose the voice an agent speaks with: a stock Sarvam voice (previewed saying its
@@ -80,6 +121,10 @@ export default function VoicePicker({
   greeting,
   language: agentLanguage,
   ttsProvider,
+  pace,
+  onPaceChange,
+  plivoTtsSampleRate,
+  onPlivoTtsSampleRateChange,
   onEditGreeting,
 }: {
   value: string;
@@ -89,6 +134,10 @@ export default function VoicePicker({
   /** The agent's main language; used when a voice has no language of its own */
   language: string;
   ttsProvider: string;
+  pace: number | null;
+  onPaceChange: (pace: number) => void;
+  plivoTtsSampleRate: number;
+  onPlivoTtsSampleRateChange: (sampleRate: number) => void;
   onEditGreeting: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -100,8 +149,8 @@ export default function VoicePicker({
   const isPlivoProvider = ttsProvider.trim().toLowerCase() === "plivo";
   const catalog = useQuery({ queryKey: voiceCatalogKey, queryFn: listVoiceCatalog, retry: false, enabled: !isPlivoProvider });
   const plivoCatalog = useQuery({
-    queryKey: ["plivo-voices", plivoLanguage || "all"],
-    queryFn: () => listPlivoVoices(plivoLanguage || undefined),
+    queryKey: ["plivo-voices", "all"],
+    queryFn: () => listPlivoVoices(),
     retry: false,
     enabled: isPlivoProvider,
   });
@@ -140,16 +189,22 @@ export default function VoicePicker({
   const voices = useMemo(
     () => isPlivoProvider
       ? (plivoCatalog.data ?? [])
-          .map((voice) => ({
-            voice_id: voice.voice_id,
-            speaker: voice.name,
-            language_code: normalizePlivoLanguage(
-              voice.languages.find((item) => normalizePlivoLanguage(item) === plivoLanguage) ?? voice.languages[0] ?? "",
-            ),
-            gender: voice.gender,
-            style: undefined,
-          }))
-      : catalog.data?.voices ?? [],
+          .map((voice) => {
+            const matchingLanguage = voice.languages
+              .map(normalizePlivoLanguage)
+              .find((item) => !plivoLanguage || item === plivoLanguage);
+            return {
+              voice_id: voice.voice_id,
+              speaker: voice.name,
+              language_code: matchingLanguage ?? normalizePlivoLanguage(voice.languages[0] ?? ""),
+              gender: voice.gender,
+              style: undefined,
+            };
+          })
+      : (catalog.data?.voices ?? []).map((voice) => ({
+          ...voice,
+          language_code: normalizeSarvamLanguage(voice.language_code),
+        })),
     [isPlivoProvider, plivoCatalog.data, catalog.data, plivoLanguage],
   );
   const stockLoading = isPlivoProvider ? plivoCatalog.isLoading : catalog.isLoading;
@@ -157,7 +212,13 @@ export default function VoicePicker({
   const stockIsError = isPlivoProvider ? plivoCatalog.isError : catalog.isError;
   const stockIsSuccess = isPlivoProvider ? plivoCatalog.isSuccess : catalog.isSuccess;
   const refetchStock = isPlivoProvider ? plivoCatalog.refetch : catalog.refetch;
-  const customVoices = useMemo(() => custom.data ?? [], [custom.data]);
+  const customVoices = useMemo(
+    () => (custom.data ?? []).map((voice) => ({
+      ...voice,
+      language: voice.language ? normalizeSarvamLanguage(voice.language) : voice.language,
+    })),
+    [custom.data],
+  );
   const defaultVoice = useMemo(
     () => customVoices.find((voice) => voice.isDefault) ?? customVoices[0],
     [customVoices],
@@ -175,13 +236,17 @@ export default function VoicePicker({
     () => [...new Set([...voices.map((v) => v.language_code), ...customVoices.map((v) => v.language).filter((lang): lang is string => !!lang)])].sort(),
     [voices, customVoices],
   );
+  const plivoLanguages = useMemo(
+    () => [...new Set((plivoCatalog.data ?? []).flatMap((voice) => voice.languages.map(normalizePlivoLanguage).filter(Boolean)))].sort(),
+    [plivoCatalog.data],
+  );
   // Only styles that have at least one voice in the chosen language
   const styles = useMemo(
     () =>
       [
         ...new Set(
           voices
-            .filter((v) => !language || v.language_code === language)
+            .filter((v) => !language || normalizeSarvamLanguage(v.language_code) === language)
             .map((v) => v.style?.trim())
             .filter(Boolean) as string[],
         ),
@@ -192,8 +257,8 @@ export default function VoicePicker({
   const activeStyle = styles.includes(style) ? style : "";
 
   const matches = (text: string, lang: string | null | undefined, voiceStyle?: string | null) =>
-    (!language || lang === language) &&
-    (!isPlivoProvider || !plivoLanguage || lang === plivoLanguage) &&
+    (isPlivoProvider || !language || normalizeSarvamLanguage(lang ?? "") === language) &&
+    (!isPlivoProvider || !plivoLanguage || normalizePlivoLanguage(lang ?? "") === plivoLanguage) &&
     (!activeStyle || voiceStyle?.trim() === activeStyle) &&
     text.toLowerCase().includes(search.trim().toLowerCase());
 
@@ -247,10 +312,14 @@ export default function VoicePicker({
   };
 
   const previewText = (greeting.trim() ? greeting.trim().replace(NAME_PLACEHOLDER, SAMPLE_NAME) : FALLBACK_TEXT).slice(0, 1000);
-  const [previewPace, setPreviewPace] = useState(1);
+  const paceMin = isPlivoProvider ? 0.7 : 0.5;
+  const paceMax = isPlivoProvider ? 1.2 : 2;
+  const previewPace = Math.min(paceMax, Math.max(paceMin, pace ?? 1));
+  const [paceInput, setPaceInput] = useState(String(previewPace));
+  useEffect(() => setPaceInput(String(previewPace)), [previewPace]);
   const [previewSampleRate, setPreviewSampleRate] = useState<SpeechSampleRate>(24000);
   const preview = usePreview(previewText, agentLanguage, previewPace, previewSampleRate);
-  const plivoPreview = usePlivoPreview(previewText);
+  const plivoPreview = usePlivoPreview(previewText, plivoTtsSampleRate, previewPace);
   const activePreview = isPlivoProvider ? plivoPreview : preview;
   const selectedCustomVoice = customVoices.find((voice) => voice.id === value);
   const selectedCatalogVoice = voices.find((voice) => voice.voice_id === value);
@@ -390,7 +459,7 @@ export default function VoicePicker({
               }}
               label="Language"
               options={isPlivoProvider
-                ? [{ value: "", label: "All languages" }, ...PLIVO_LANGUAGES.map(([value, label]) => ({ value, label }))]
+                ? [{ value: "", label: "All languages" }, ...plivoLanguages.map((value) => ({ value, label: plivoLanguageLabel(value) }))]
                 : [{ value: "", label: "All languages" }, ...languages.map((code) => ({ value: code, label: languageName(code) }))]}
             />
             {!isPlivoProvider && <SelectMenu
@@ -418,8 +487,9 @@ export default function VoicePicker({
 
          <div className="space-y-3 rounded-lg bg-surface p-3">
             {voiceSection !== "background" && (
-            <div className="grid min-w-0 grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_5rem_10rem]">
-              <div className="col-span-2 min-w-0 lg:col-span-1">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_140px_200px]">
+              <div className="min-w-0">
+                <div aria-hidden="true" className="h-5" />
                 <VoiceCard
                 playable={
                   selectedCatalogVoice
@@ -439,30 +509,63 @@ export default function VoicePicker({
                 selected={!!value && known.includes(value)}
                 onSelect={() => onChange(value && known.includes(value) ? value : defaultVoice?.id ?? "")}
                 preview={activePreview}
+                compact
+                className="!h-12 !rounded-md !py-1 !overflow-hidden hover:!border-hairline hover:!bg-surface"
                 />
+                <p aria-hidden="true" className="mt-1 h-5 truncate text-xs text-muted-foreground">&nbsp;</p>
               </div>
-              <Field label="Pace" className="w-full lg:w-20">
+              <div className="min-w-0">
+                <div className="flex h-5 items-center text-xs font-medium text-heading">Pace</div>
                 <TextInput
-                  type="number"
-                  min={0.5}
-                  max={2}
-                  step={0.1}
-                  value={previewPace}
+                  className="w-full [&>input]:h-12 [&>input]:rounded-md"
+                  type="text"
+                  inputMode="decimal"
+                  value={paceInput}
                   onChange={(event) => {
-                    const pace = event.target.valueAsNumber;
-                    if (Number.isFinite(pace) && pace >= 0.5 && pace <= 2) setPreviewPace(pace);
+                    const raw = event.target.value;
+                    setPaceInput(raw);
+                    const nextPace = Number(raw);
+                    if (raw.trim() && Number.isFinite(nextPace) && nextPace >= paceMin && nextPace <= paceMax) {
+                      onPaceChange(nextPace);
+                    }
                   }}
-                  aria-label="Voice preview pace"
+                  onBlur={() => {
+                    const nextPace = Number(paceInput);
+                    if (!paceInput.trim() || !Number.isFinite(nextPace) || nextPace < paceMin || nextPace > paceMax) {
+                      setPaceInput(String(previewPace));
+                    }
+                  }}
+                  aria-label="Agent speaking pace"
                 />
-              </Field>
-              <Field label="Sample rate" className="w-full lg:w-40">
-                <SelectMenu
-                  value={String(previewSampleRate)}
-                  onChange={(value) => setPreviewSampleRate(Number(value) as SpeechSampleRate)}
-                  label="Stock voice preview sample rate"
-                  options={SPEECH_SAMPLE_RATES.map((rate) => ({ value: String(rate), label: `${rate.toLocaleString()} Hz` }))}
-                />
-              </Field>
+                <p title={isPlivoProvider ? "Plivo pace ranges from 0.7 to 1.2." : undefined} className="mt-1 h-5 truncate text-xs text-muted-foreground">
+                  {isPlivoProvider ? "Plivo pace ranges from 0.7 to 1.2." : "\u00a0"}
+                </p>
+              </div>
+              {isPlivoProvider ? (
+                <div className="min-w-0">
+                  <div className="flex h-5 items-center text-xs font-medium text-heading">Plivo TTS sample rate</div>
+                  <SelectMenu
+                    className="w-full [&>div>button]:h-12 [&>div>button]:min-h-12 [&>div>button]:rounded-md [&>div>button]:text-sm [&>select]:h-12 [&>select]:rounded-md"
+                    value={String(plivoTtsSampleRate)}
+                    onChange={(value) => onPlivoTtsSampleRateChange(Number(value))}
+                    label="Plivo TTS sample rate"
+                    options={[8000, 16000, 22050, 24000, 32000, 44100, 48000].map((rate) => ({ value: String(rate), label: `${rate.toLocaleString()} Hz` }))}
+                  />
+                  <p title="Sample rate used by the Plivo Koyal voice." className="mt-1 h-5 truncate text-xs text-muted-foreground">Sample rate used by the Plivo Koyal voice.</p>
+                </div>
+              ) : (
+                <div className="min-w-0">
+                  <div className="flex h-5 items-center text-xs font-medium text-heading">Sample rate</div>
+                  <SelectMenu
+                    className="w-full [&>div>button]:h-12 [&>div>button]:min-h-12 [&>div>button]:rounded-md [&>div>button]:text-sm [&>select]:h-12 [&>select]:rounded-md"
+                    value={String(previewSampleRate)}
+                    onChange={(value) => setPreviewSampleRate(Number(value) as SpeechSampleRate)}
+                    label="Stock voice preview sample rate"
+                    options={SPEECH_SAMPLE_RATES.map((rate) => ({ value: String(rate), label: `${rate.toLocaleString()} Hz` }))}
+                  />
+                  <p className="mt-1 h-5 truncate text-xs text-muted-foreground">&nbsp;</p>
+                </div>
+              )}
             </div>
             )}
             {voiceSection === "background" && (
@@ -887,6 +990,7 @@ function SampleDetailsDialog({
   const loadingState = audio.loadingId === sample.id;
 
   return (
+    <Portal>
     <dialog
       ref={dialogRef}
       aria-label="Sample details"
@@ -969,6 +1073,7 @@ function SampleDetailsDialog({
         </footer>
       </div>
     </dialog>
+    </Portal>
   );
 }
 
@@ -1163,23 +1268,42 @@ function usePreview(
 }
 
 /** Generate and play a WAV preview from the Plivo stock voice endpoint. */
-function usePlivoPreview(text: string): VoicePreviewController {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const clips = useRef(new Map<string, string>());
+function usePlivoPreview(text: string, sampleRate: number, pace: number): VoicePreviewController {
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const clips = useRef(new Map<string, { audio: Blob; sampleRate: number }>());
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const cache = clips.current;
     return () => {
-      audioRef.current?.pause();
-      cache.forEach((url) => URL.revokeObjectURL(url));
+      try {
+        sourceRef.current?.stop();
+      } catch {
+        // The source may already have finished.
+      }
+      const context = audioContextRef.current;
+      audioContextRef.current = null;
+      if (context && context.state !== "closed") void context.close();
     };
   }, []);
 
   const stop = () => {
-    audioRef.current?.pause();
+    const source = sourceRef.current;
+    sourceRef.current = null;
+    if (source) {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        // The source may already have finished.
+      }
+      source.disconnect();
+    }
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") void context.close();
     setPlayingId(null);
   };
 
@@ -1187,16 +1311,33 @@ function usePlivoPreview(text: string): VoicePreviewController {
     if (playingId === voice.id) return stop();
     stop();
     setError(null);
+    let context: AudioContext;
+    try {
+      context = new AudioContext({ sampleRate });
+      audioContextRef.current = context;
+      void context.resume();
+    } catch (playError) {
+      setError(playError instanceof Error ? playError.message : "The preview couldn't be played.");
+      return;
+    }
     const spoken = `Hi, I'm ${voice.name}. ${text}`.slice(0, 1000);
-    const key = `${voice.id}|${spoken}`;
-    let url = clips.current.get(key);
-    if (!url) {
+    const language = voice.language || undefined;
+    const key = `${voice.id}|${language ?? "auto"}|${sampleRate}|${pace}|${spoken}`;
+    let clip = clips.current.get(key);
+    if (!clip) {
       setLoadingId(voice.id);
       try {
-        const audioBlob = await speakPlivoVoice({ voice_id: voice.id, text: spoken });
-        url = URL.createObjectURL(audioBlob);
-        clips.current.set(key, url);
+        clip = await speakPlivoVoice({
+          voice_id: voice.id,
+          text: spoken,
+          language,
+          pace,
+          plivo_tts_sample_rate: sampleRate,
+        });
+        clips.current.set(key, clip);
       } catch (previewError) {
+        audioContextRef.current = null;
+        if (context.state !== "closed") void context.close();
         setError(previewError instanceof Error ? previewError.message : "The preview couldn't be generated.");
         return;
       } finally {
@@ -1204,15 +1345,34 @@ function usePlivoPreview(text: string): VoicePreviewController {
       }
     }
 
-    const audio = audioRef.current ?? new Audio();
-    audioRef.current = audio;
-    audio.src = url;
-    audio.onended = () => setPlayingId(null);
-    setPlayingId(voice.id);
-    audio.play().catch((playError: unknown) => {
+    try {
+      if (context.sampleRate !== clip.sampleRate) {
+        if (context.state !== "closed") void context.close();
+        context = new AudioContext({ sampleRate: clip.sampleRate });
+        audioContextRef.current = context;
+        void context.resume();
+      }
+      const audioBuffer = await context.decodeAudioData(await clip.audio.arrayBuffer());
+      const source = context.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(context.destination);
+      source.onended = () => {
+        if (sourceRef.current === source) {
+          sourceRef.current = null;
+          audioContextRef.current = null;
+          if (context.state !== "closed") void context.close();
+          setPlayingId(null);
+        }
+      };
+      sourceRef.current = source;
+      setPlayingId(voice.id);
+      source.start();
+    } catch (playError: unknown) {
+      if (audioContextRef.current === context) audioContextRef.current = null;
+      if (context.state !== "closed") void context.close();
       setPlayingId(null);
       setError(playError instanceof Error ? playError.message : "The preview couldn't be played.");
-    });
+    }
   };
 
   return { playingId, loadingId, error, toggle, stop };

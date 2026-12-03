@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, PhoneCall } from "lucide-react";
 
 import {
@@ -13,6 +13,7 @@ import { showSuccessNotification } from "@/hooks/useNotification";
 import { usePlivoNumberCallStats, usePlivoPools } from "@/hooks/hooks";
 import { FieldControlSkeleton, SkeletonBoundary } from "@/components/skeletons";
 import { Button, Drawer, ErrorBanner, Field, PhoneInput, Select, TextInput, errorMessage, isValidLocalNumber, toE164, useLoad } from "./ui";
+import Portal from "@/components/ui/Portal";
 
 /**
  * Right-side panel that rings a number with the chosen agent
@@ -36,6 +37,8 @@ export default function TestCallDrawer({
   const [fromNumber, setFromNumber] = useState("");
   const [poolId, setPoolId] = useState("");
   const [numberMenuOpen, setNumberMenuOpen] = useState(false);
+  const numberTriggerRef = useRef<HTMLButtonElement>(null);
+  const [numberMenuAnchor, setNumberMenuAnchor] = useState<{ left: number; bottom: number; width: number } | null>(null);
   const [repId, setRepId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
@@ -43,6 +46,24 @@ export default function TestCallDrawer({
 
   const selectedId = agentId || agents?.[0]?.id || "";
   const fixedAgent = fixedAgentId ? agents?.find((a) => a.id === fixedAgentId) : null;
+
+  useEffect(() => {
+    if (!numberMenuOpen) {
+      setNumberMenuAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = numberTriggerRef.current?.getBoundingClientRect();
+      if (rect) setNumberMenuAnchor({ left: rect.left, bottom: window.innerHeight - rect.top + 4, width: rect.width });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
+    };
+  }, [numberMenuOpen]);
 
   const handleCall = async () => {
     const number = toE164(phone);
@@ -145,6 +166,7 @@ export default function TestCallDrawer({
             <div className="relative mt-2">
               <button
                 type="button"
+                ref={numberTriggerRef}
                 onClick={() => setNumberMenuOpen((open) => !open)}
                 disabled={!poolNumbers.length}
                 aria-label="Caller number"
@@ -155,8 +177,9 @@ export default function TestCallDrawer({
                 <span>{selectedNumber ?? (poolNumbers.length ? "Select a number" : "No numbers in this pool")}</span>
                 <ChevronDown size={16} aria-hidden />
               </button>
-              {numberMenuOpen && poolNumbers.length > 0 && (
-                <div role="listbox" aria-label="Caller numbers" className="absolute bottom-full left-0 z-20 mb-1 max-h-52 w-full overflow-y-auto rounded-md border border-hairline-strong bg-blue-50 p-1 shadow-lg dark:bg-blue-950">
+              {numberMenuOpen && poolNumbers.length > 0 && numberMenuAnchor && (
+                <Portal>
+                <div role="listbox" aria-label="Caller numbers" style={{ position: "fixed", left: numberMenuAnchor.left, bottom: numberMenuAnchor.bottom, width: numberMenuAnchor.width }} className="fixed z-[70] max-h-52 overflow-y-auto rounded-md border border-hairline-strong bg-blue-50 p-1 shadow-lg dark:bg-blue-950">
                   {poolNumbers.map((number) => {
                     const totalCalls = callStats.data?.find((stat) => stat.phone_e164 === number)?.total_calls ?? 0;
                     return (
@@ -177,6 +200,7 @@ export default function TestCallDrawer({
                     );
                   })}
                 </div>
+                </Portal>
               )}
             </div>
           );

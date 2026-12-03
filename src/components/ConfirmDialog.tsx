@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import clsx from "clsx";
 import { CircleAlert, TriangleAlert } from "lucide-react";
+import { createPortal } from "react-dom";
 
 type ConfirmOptions = {
   title: string;
@@ -45,24 +46,28 @@ const subscribe = (l: () => void) => {
 export function ConfirmHost() {
   const current = useSyncExternalStore(subscribe, () => pending, () => null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!current) return;
+    setPortalTarget(document.body);
+  }, []);
+
+  useEffect(() => {
+    if (!current || !portalTarget) return;
     confirmRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current]);
+  }, [current, portalTarget]);
 
-  if (!current) return null;
+  if (!current || !portalTarget) return null;
   const danger = (current.tone ?? "danger") === "danger";
   const Icon = danger ? TriangleAlert : CircleAlert;
 
-  return (
-    // Above the drawer (z-50) so confirmations raised from inside it are visible
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-label={current.title}>
-      <div aria-hidden onMouseDown={() => close(false)} className="animate-fade-in absolute inset-0 bg-[var(--modal-backdrop)] backdrop-blur-[2px]" />
-      <div className="animate-fade-in relative w-full max-w-md rounded-lg border border-hairline bg-surface p-6 shadow-lg">
+  return createPortal(
+    <div className="fixed inset-0 z-[50] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-label={current.title}>
+      <div aria-hidden onMouseDown={() => close(false)} className="animate-fade-in fixed inset-0 z-[50] bg-[var(--modal-backdrop)] backdrop-blur-[2px]" />
+      <div className="animate-fade-in relative z-[60] w-full max-w-md rounded-lg border border-hairline bg-surface p-6 shadow-lg">
         <div className="flex gap-4">
           <span
             className={clsx(
@@ -99,5 +104,6 @@ export function ConfirmHost() {
         </div>
       </div>
     </div>
+    , portalTarget
   );
 }

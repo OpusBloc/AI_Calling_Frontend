@@ -11,7 +11,7 @@ import { getCallCostSummary } from "@/lib/api";
 import type { CallCostSummary } from "@/types/types";
 import CampaignsStatCard from "@/features/dashboard/components/CampaignsStatCard";
 import StatCard from "@/features/dashboard/components/StatCard";
-import { useAgents, useCampaigns, usePlivoNumbers, usePlivoPools, useRepresentatives } from "@/hooks/hooks";
+import { useAgents, useCampaigns, useLiveCallsAllocation, usePlivoNumbers, usePlivoPools, useRepresentatives } from "@/hooks/hooks";
 import { formatWindow } from "@/features/campaigns/components/CampaignsTab";
 import {
   Card,
@@ -61,6 +61,7 @@ function costTrendFromSummary(summary?: CallCostSummary): CostTrendPoint[] {
 
 function DashboardPageContent() {
   const campaigns = useCampaigns();
+  const liveCallsAllocation = useLiveCallsAllocation();
   const agents = useAgents();
   const representatives = useRepresentatives();
   const plivoNumbers = usePlivoNumbers();
@@ -72,7 +73,7 @@ function DashboardPageContent() {
   const scheduled = campaigns.data?.filter((c) => c.status === "scheduled").length ?? 0;
   const activeReps = representatives.data?.filter((r) => r.active).length ?? 0;
   const recent = [...(campaigns.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const recentPagination = usePagination(recent, 6);
+  const recentPagination = usePagination(recent, 5);
 
   const steps = [
     { done: !!agents.data?.length, label: "Create a calling agent", href: "/calling-agent/agents/new" },
@@ -91,8 +92,29 @@ function DashboardPageContent() {
         <h2 id="analytics-heading" className="mb-3 text-lg font-semibold text-heading">
         Analytics
       </h2>
-        <div className="grid w-full grid-cols-2 items-stretch gap-4 overflow-visible lg:grid-cols-4">
+        <div className="grid w-full grid-cols-2 items-stretch gap-3 overflow-visible sm:grid-cols-3 xl:grid-cols-6 lg:gap-4">
           <CampaignsStatCard running={running} scheduled={scheduled} total={campaigns.data?.length} />
+          <StatCard
+            title="Account cap"
+            icon={<PhoneForwarded size={22} />}
+            value={liveCallsAllocation.data?.account_cap ?? "-"}
+            subtext="Maximum live call slots"
+            color="purple"
+            loading={liveCallsAllocation.isLoading}
+            compact
+          />
+          <StatCard
+            title="Reserved"
+            icon={<PhoneCall size={22} />}
+            value={liveCallsAllocation.data?.reserved ?? "-"}
+            subtext={liveCallsAllocation.data
+              ? `Allocation ${liveCallsAllocation.data.allocation} · Remaining ${liveCallsAllocation.data.remaining}`
+              : "Live call slots currently reserved"}
+            color="orange"
+            loading={liveCallsAllocation.isLoading}
+            compact
+            wrapSubtext
+          />
           <StatCard
             title="Agents"
             icon={<Bot size={22} />}
@@ -100,6 +122,7 @@ function DashboardPageContent() {
             value={count(agents)}
             label="agents"
             loading={false}
+            compact
             href="/?tab=calling-agent&callingTab=agents"
           />
           <StatCard
@@ -109,6 +132,7 @@ function DashboardPageContent() {
             value={count(representatives)}
             label={`${activeReps} active`}
             loading={false}
+            compact
             href="/?tab=calling-agent&callingTab=representatives"
           />
           <StatCard
@@ -118,6 +142,7 @@ function DashboardPageContent() {
             value={count(plivoNumbers)}
             label={`${plivoPools.data?.length ?? 0} pools`}
             loading={false}
+            compact
             href="/number-pool"
           />
         </div>
@@ -153,41 +178,65 @@ function DashboardPageContent() {
                 bare
                 head={RECENT_HEAD}
                 columns={DASHBOARD_CAMPAIGN_COLUMNS}
+                headClassNames={["", "", "hidden xl:table-cell", ""]}
+                columnClassNames={["", "", "hidden xl:table-column", ""]}
                 label="Recent campaigns"
                 loading={campaigns.isFetching}
                 mobileChevronLast
                 skeleton={<TableSkeleton columns={DASHBOARD_CAMPAIGN_COLUMNS} rows={4} />}
+                className="recent-campaigns-table"
               >
                 {recentPagination.pageItems.map((c) => (
                   <LinkRow key={c.id} href={`/campaigns/${c.id}`}>
-                    <td className="px-4 py-3 font-medium text-heading">{c.name}</td>
-                    <td className="px-4 py-3">
+                    <td className="max-w-xs truncate whitespace-nowrap px-4 py-3 font-medium text-heading">{c.name}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
                       <StatusBadge status={c.status} />
                     </td>
-                    <td className="tnum whitespace-nowrap px-4 py-3 text-body">{formatWindow(c.window_start, c.window_end)}</td>
+                    <td className="tnum hidden whitespace-nowrap px-4 py-3 text-body xl:table-cell">{formatWindow(c.window_start, c.window_end)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted">{formatDate(c.updated_at)}</td>
                   </LinkRow>
                 ))}
               </Table>
-              {recent.length > 6 && (
-                <div className="flex items-center justify-end gap-3 px-4 pb-4 pt-3 text-sm text-muted">
-                  <button
-                    type="button"
-                    onClick={() => recentPagination.setPage(recentPagination.page - 1)}
-                    disabled={recentPagination.page === 1}
-                    className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ChevronLeft size={16} aria-hidden /> Previous
-                  </button>
-                  <span aria-live="polite">Page {recentPagination.page} of {recentPagination.pageCount}</span>
-                  <button
-                    type="button"
-                    onClick={() => recentPagination.setPage(recentPagination.page + 1)}
-                    disabled={recentPagination.page === recentPagination.pageCount}
-                    className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Next <ChevronRight size={16} aria-hidden />
-                  </button>
+              {recent.length > 0 && (
+                <div className="flex w-full items-center justify-between gap-2 border-t border-hairline px-4 py-3 text-sm text-muted">
+                  <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                    <span aria-live="polite">
+                      Showing {recentPagination.start + 1}-{Math.min(recentPagination.start + recentPagination.pageSize, recentPagination.total)} of {recentPagination.total}
+                    </span>
+                    <label className="flex items-center gap-2">
+                      <span>Rows</span>
+                      <select
+                        value={recentPagination.pageSize}
+                        onChange={(event) => recentPagination.setPageSize(Number(event.target.value))}
+                        className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
+                      >
+                        {[1, 5, 10, 15].map((size) => <option key={size} value={size}>{size}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {recentPagination.total > recentPagination.pageSize && (
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                      <button
+                        type="button"
+                        aria-label="Previous page"
+                        onClick={() => recentPagination.setPage(recentPagination.page - 1)}
+                        disabled={recentPagination.page === 1}
+                        className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+                      >
+                        <ChevronLeft size={16} aria-hidden /> Previous
+                      </button>
+                      <span aria-live="polite">Page {recentPagination.page} of {recentPagination.pageCount}</span>
+                      <button
+                        type="button"
+                        aria-label="Next page"
+                        onClick={() => recentPagination.setPage(recentPagination.page + 1)}
+                        disabled={recentPagination.page === recentPagination.pageCount}
+                        className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+                      >
+                        Next <ChevronRight size={16} aria-hidden />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -242,14 +291,14 @@ function CostStatCard({
   tone: keyof typeof TONES;
 }) {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-hairline bg-surface p-4">
-      <div className={clsx("flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium", TONES[tone])}>
+    <div className="flex h-full min-h-0 flex-col rounded-2xl border border-hairline bg-surface p-3">
+      <div className={clsx("flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium", TONES[tone])}>
         <span className="shrink-0" aria-hidden>{icon}</span>
         <span className="truncate">{label}</span>
       </div>
-      <div className="flex-1 pt-3">
-        <div className="truncate text-2xl font-bold tabular-nums font-numeric text-heading">{value}</div>
-        <p className="mt-1.5 text-xs text-muted">{hint}</p>
+      <div className="flex-1 pt-2">
+        <div className="truncate text-xl font-bold tabular-nums font-numeric text-heading">{value}</div>
+        <p className="mt-1 text-xs text-muted">{hint}</p>
       </div>
     </div>
   );
@@ -285,7 +334,7 @@ function CostSection({ days, setDays }: { days: number; setDays: (d: number) => 
         <ErrorState title="Couldn't load call costs" message={(summary.error as Error).message} onRetry={() => summary.refetch()} />
       ) : (
         <>
-          <div className="grid min-w-0 grid-cols-2 items-stretch gap-4 sm:grid-cols-3 lg:grid-cols-5 [&>div]:min-w-0 [&>div>a]:h-full [&>div>a]:min-w-0 [&>div>a:hover]:shadow-md [&>div>div]:h-full [&>div>div:hover]:shadow-md [&>div:last-child]:col-span-2 sm:[&>div:last-child]:col-span-1">
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-stretch gap-3 lg:gap-4 [&>div]:min-w-0 [&>div>a]:h-full [&>div>a]:min-w-0 [&>div>a:hover]:shadow-md [&>div>div]:h-full [&>div>div:hover]:shadow-md">
 <div className="min-w-0">
   <CostStatCard
     tone="green"

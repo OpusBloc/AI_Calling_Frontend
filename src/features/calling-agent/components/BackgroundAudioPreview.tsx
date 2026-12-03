@@ -19,6 +19,7 @@ import {
 } from "@/lib/callingAgentApi";
 import { ErrorBanner, errorMessage } from "@/components/ui";
 import { showErrorNotification } from "@/hooks/useNotification";
+import Portal from "@/components/ui/Portal";
 import VolumeDial from "./VolumeDial";
 
 const isNotFoundError = (error: unknown) =>
@@ -256,8 +257,9 @@ export function DeleteVoiceDialog({ voice, loading, onCancel, onConfirm }: {
   onConfirm: () => void;
 }) {
   if (!voice) return null;
-  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-label="Delete this voice?">
-    <div className="w-full max-w-sm rounded-xl border border-hairline bg-surface p-5 text-heading">
+  return <Portal><div className="fixed inset-0 z-[50] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-label="Delete this voice?">
+    <div className="fixed inset-0 z-[50] bg-[var(--modal-backdrop)]" aria-hidden="true" />
+    <div className="relative z-[60] w-full max-w-sm rounded-xl border border-hairline bg-surface p-5 text-heading">
       <h3 className="text-base font-semibold">Delete this voice?</h3>
       <p className="mt-2 text-sm text-muted">“{voice}” will be permanently deleted.</p>
       <div className="mt-5 flex justify-end gap-2">
@@ -265,7 +267,7 @@ export function DeleteVoiceDialog({ voice, loading, onCancel, onConfirm }: {
         <button type="button" disabled={loading} onClick={onConfirm} className="inline-flex h-9 items-center gap-2 rounded-full border border-loss px-4 text-sm font-semibold text-loss disabled:opacity-60">{loading && <Loader2 size={14} className="animate-spin" />}Delete</button>
       </div>
     </div>
-  </div>;
+  </div></Portal>;
 }
 
 export function BackgroundVoiceList({ tracks, loading, loadingTrackId, playingTrackId, preview, onSelect, onPlay, onRename, onVolume, onDelete, onStopAudio }: {

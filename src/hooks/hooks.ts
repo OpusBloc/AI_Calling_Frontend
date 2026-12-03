@@ -27,6 +27,7 @@ import {
   getCampaignCallbacks,
   getCampaignReport,
   getCampaignCallDetail,
+  getLiveCallsAllocation,
   scheduleCampaign,
   postCampaignCallOutcome,
 } from "@/lib/api";
@@ -74,6 +75,9 @@ export const useCampaigns = () =>
 
 export const useCampaignIds = () =>
   useQuery<string[]>({ queryKey: CAMPAIGN_IDS_KEY, queryFn: getCampaignIds, retry: false });
+
+export const useLiveCallsAllocation = () =>
+  useQuery({ queryKey: ["live-calls-allocation"], queryFn: getLiveCallsAllocation, retry: false, refetchInterval: 30_000 });
 
 export const useCampaign = (id: string, enabled = true) =>
   useQuery<Campaign>({ queryKey: [...CAMPAIGNS_KEY, id], queryFn: () => getCampaign(id), enabled: Boolean(id) && enabled, retry: false });
@@ -304,7 +308,7 @@ export const useCampaignClassifications = (campaignId: string) =>
 export const useCampaignClassificationCalls = (
   campaignId: string,
   classificationId: string,
-  params?: { page?: number; page_size?: number; search?: string },
+  params?: { page?: number; page_size?: number; search?: string; status?: string },
 ) => {
   const queryClient = useQueryClient();
   const page = params?.page ?? 1;
@@ -320,20 +324,20 @@ export const useCampaignClassificationCalls = (
 
   useEffect(() => {
     if (!query.data || query.isPlaceholderData || query.data.total <= page * pageSize || !campaignId || !classificationId) return;
-    const nextParams = { page: page + 1, page_size: pageSize, search: params?.search };
+    const nextParams = { page: page + 1, page_size: pageSize, search: params?.search, status: params?.status };
     void queryClient.prefetchQuery({
       queryKey: ["campaign-classification-calls", campaignId, classificationId, nextParams],
       queryFn: () => getCampaignClassificationCalls(campaignId, classificationId, nextParams),
       staleTime: 60_000,
     });
-  }, [campaignId, classificationId, page, pageSize, params?.search, query.data, query.isPlaceholderData, queryClient]);
+  }, [campaignId, classificationId, page, pageSize, params?.search, params?.status, query.data, query.isPlaceholderData, queryClient]);
 
   return query;
 };
 
 export const useCampaignUnclassifiedCalls = (
   campaignId: string,
-  params?: { page?: number; page_size?: number },
+  params?: { page?: number; page_size?: number; status?: string },
 ) => {
   const queryClient = useQueryClient();
   const page = params?.page ?? 1;
@@ -349,13 +353,13 @@ export const useCampaignUnclassifiedCalls = (
 
   useEffect(() => {
     if (!query.data || query.isPlaceholderData || query.data.total <= page * pageSize || !campaignId) return;
-    const nextParams = { page: page + 1, page_size: pageSize };
+    const nextParams = { page: page + 1, page_size: pageSize, status: params?.status };
     void queryClient.prefetchQuery({
       queryKey: ["campaign-unclassified-calls", campaignId, nextParams],
       queryFn: () => getCampaignUnclassifiedCalls(campaignId, nextParams),
       staleTime: 60_000,
     });
-  }, [campaignId, page, pageSize, query.data, query.isPlaceholderData, queryClient]);
+  }, [campaignId, page, pageSize, params?.status, query.data, query.isPlaceholderData, queryClient]);
 
   return query;
 };

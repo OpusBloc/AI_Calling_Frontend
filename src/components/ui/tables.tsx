@@ -9,6 +9,7 @@ import type { TableColumnConfig } from "@/components/skeletons/table-columns";
 import { SkeletonBoundary } from "@/components/skeletons/skeleton";
 import { AccordionList } from "@/components/AccordionList";
 import type { AccordionAction, AccordionItemConfig } from "@/components/AccordionItem";
+import { createPortal } from "react-dom";
 
 /**
  * Right-edge slide-over panel for create/edit forms
@@ -21,7 +22,6 @@ export function Drawer({
   footer,
   wide,
   full,
-  offsetSidebar,
 }: {
   title: string;
   description?: string;
@@ -33,6 +33,11 @@ export function Drawer({
   offsetSidebar?: boolean;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -42,6 +47,7 @@ export function Drawer({
 
   // Lock page scroll and move focus into the panel; restore both on close
   useEffect(() => {
+    if (!portalTarget) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -56,11 +62,14 @@ export function Drawer({
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus?.();
     };
-  }, []);
+  }, [portalTarget]);
+
+  if (!portalTarget) return null;
 
   return (
+    createPortal(
     <div
-      className={clsx("fixed inset-0 z-50", offsetSidebar && "ob-drawer-offset-sidebar z-[102]")}
+      className="fixed inset-0 z-[50]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -68,13 +77,13 @@ export function Drawer({
       <div
         aria-hidden
         onMouseDown={onClose}
-        className="animate-fade-in absolute inset-0 bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
+        className="animate-fade-in fixed inset-0 z-[50] bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
       />
       <aside
         ref={panelRef}
         tabIndex={-1}
         className={clsx(
-          "animate-slide-in-right absolute inset-y-0 right-0 flex w-full flex-col border-l border-hairline bg-surface shadow-lg outline-none",
+          "animate-slide-in-right fixed right-0 top-0 z-[60] flex h-screen w-full flex-col border-l border-hairline bg-surface shadow-lg outline-none",
           full ? "max-w-none" : wide ? "max-w-2xl" : "max-w-md sm:max-w-lg",
         )}
       >
@@ -101,6 +110,7 @@ export function Drawer({
         )}
       </aside>
     </div>
+    , portalTarget)
   );
 }
 
@@ -143,13 +153,13 @@ export function Table({
   return (
     <div
       className={clsx(
-        "mobile-table-list no-scrollbar bg-surface md:overflow-x-auto",
+        "mobile-table-list no-scrollbar w-full min-w-0 overflow-x-auto bg-surface md:overflow-x-auto",
         !bare && "md:rounded-lg md:border md:border-hairline md:shadow-sm",
         className,
       )}
     >
       <AccordionList items={accordion} empty={emptyContent} loading={loading} dense={mobileListDense} />
-      <table className="hidden w-full text-left text-sm md:table" aria-label={label}>
+      <table className="hidden w-full min-w-0 text-left text-sm md:table" aria-label={label}>
         {columns && <colgroup>{columns.map((column, index) => <col key={column.label || `actions-${index}`} className={columnClassNames?.[index]} style={{ width: column.width }} />)}</colgroup>}
         <thead className="border-b border-hairline bg-raised text-[11px] uppercase tracking-[0.08em] text-muted">
           <tr>
@@ -347,12 +357,12 @@ export function TableMessage({
 
 /* ------------------------------- Pagination ------------------------------- */
 
-export const PAGE_SIZES = [10, 25, 50];
+export const PAGE_SIZES = [1, 5, 10, 15];
 
 /**
  * Client-side paging (the backend list endpoints return everything at once)
  */
-export function usePagination<T>(items: T[], initialSize = PAGE_SIZES[0]) {
+export function usePagination<T>(items: T[], initialSize = 5) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialSize);
 
@@ -402,10 +412,12 @@ export function Pagination({
   setPageSize,
   noun = "items",
   mobileCompact = false,
-}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean }) {
+  hidePageNumbers = false,
+  showPageCount = false,
+}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean; hidePageNumbers?: boolean; showPageCount?: boolean }) {
   if (total === 0) return null;
   const end = Math.min(start + pageSize, total);
-  const pageSizes = [...new Set([pageSize, ...PAGE_SIZES])].sort((a, b) => a - b);
+  const pageSizes = PAGE_SIZES;
 
   const pageButton =
     "inline-flex h-10 min-w-10 items-center justify-center rounded-md px-2 text-sm transition-colors";
@@ -417,7 +429,17 @@ export function Pagination({
           <p className="tnum" aria-live="polite">
             Showing {start + 1}-{end} of {total} {noun}
           </p>
-          {pageCount > 1 && (
+          <label className="mt-2 flex items-center gap-2">
+            <span>Rows</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
+            >
+              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {total > pageSize && (
             <nav aria-label="Pagination" className="mt-2 flex w-full items-center gap-2">
               <button
                 type="button"
@@ -464,7 +486,7 @@ export function Pagination({
         </label>
       </div>
 
-      {pageCount > 1 && (
+      {total > pageSize && (
         <nav aria-label="Pagination" className={clsx("items-center gap-1", mobileCompact ? "hidden sm:flex" : "flex")}>
           <button
             type="button"
@@ -477,8 +499,14 @@ export function Pagination({
             )}
           >
             <ChevronLeft size={16} />
+            <span>Previous</span>
           </button>
-          {pageList(page, pageCount).map((p, i) =>
+          {showPageCount && (
+            <span className="whitespace-nowrap px-2 text-center font-medium text-heading" aria-live="polite">
+              Page {page} of {pageCount}
+            </span>
+          )}
+          {!hidePageNumbers && pageList(page, pageCount).map((p, i) =>
             p === "…" ? (
               <span key={`gap-${i}`} className="px-1 text-faint">
                 …
@@ -513,6 +541,7 @@ export function Pagination({
             )}
           >
             <ChevronRight size={16} />
+            <span>Next</span>
           </button>
         </nav>
       )}

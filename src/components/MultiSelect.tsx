@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import clsx from "clsx";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { SkeletonBoundary, MultiSelectOptionsSkeleton } from "./skeletons";
+import Portal from "@/components/ui/Portal";
 
 export type MultiSelectOption = { id: string; label: string; detail?: string };
 
@@ -35,6 +36,8 @@ export default function MultiSelect({
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLFieldSetElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<{ left: number; top: number; bottom: number; width: number; viewportHeight: number } | null>(null);
   const listId = useId();
   const term = search.trim().toLowerCase();
   const filtered = options.filter((o) => `${o.label} ${o.detail ?? ""}`.toLowerCase().includes(term));
@@ -42,7 +45,7 @@ export default function MultiSelect({
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onOutside);
     return () => document.removeEventListener("mousedown", onOutside);
@@ -54,6 +57,7 @@ export default function MultiSelect({
     const updateDirection = () => {
       const trigger = triggerRef.current?.getBoundingClientRect();
       if (!trigger) return;
+      setAnchor({ left: trigger.left, top: trigger.top, bottom: trigger.bottom, width: trigger.width, viewportHeight: window.innerHeight });
 
       const footer = document.querySelector<HTMLElement>("[data-sticky-form-footer]");
       const footerTop = footer?.getBoundingClientRect().top ?? window.innerHeight;
@@ -116,12 +120,14 @@ export default function MultiSelect({
           </button>
         </div>
 
-        {open && (
+        {open && anchor && (
+          <Portal>
           <div
             id={listId}
+            ref={menuRef}
+            style={{ position: "fixed", left: anchor.left, width: anchor.width, ...(openUpwards ? { bottom: anchor.viewportHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }) }}
             className={clsx(
-              "animate-fade-in absolute inset-x-0 z-20 max-h-56 overflow-y-auto rounded-md border border-hairline-strong bg-surface p-1 shadow-md",
-              openUpwards ? "bottom-full mb-1" : "top-full mt-1",
+              "animate-fade-in fixed z-[70] max-h-56 overflow-y-auto rounded-md border border-hairline-strong bg-surface p-1 shadow-md",
             )}
           >
             <SkeletonBoundary loading={!!loading} skeleton={<MultiSelectOptionsSkeleton />}>
@@ -155,6 +161,7 @@ export default function MultiSelect({
             )}
             </SkeletonBoundary>
           </div>
+          </Portal>
         )}
       </div>
 

@@ -73,7 +73,7 @@ export default function CampaignsTab() {
   const filtered = all.filter(
     (c) => (status === "all" || c.status === status) && (!term || c.name.toLowerCase().includes(term)),
   );
-  const pagination = usePagination(filtered, 6);
+  const pagination = usePagination(filtered, 5);
 
   const remove = useMutation({
     mutationFn: (campaign: Campaign) => deleteCampaign(campaign.id),
@@ -119,7 +119,7 @@ export default function CampaignsTab() {
         aria-label="Back to dashboard"
         title="Back to dashboard"
         onClick={() => router.push("/")}
-        className="btn-blue-filled inline-flex size-10 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex size-10 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <ArrowLeft size={18} aria-hidden="true" />
       </button>
@@ -185,7 +185,7 @@ export default function CampaignsTab() {
           ))
         )}
       </Table>
-      <Pagination {...pagination} noun="campaigns" mobileCompact />
+      <Pagination {...pagination} noun="campaigns" mobileCompact hidePageNumbers showPageCount />
     </section>
   );
 }

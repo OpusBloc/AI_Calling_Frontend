@@ -29,6 +29,7 @@ export default function CampaignsStatCard({ running, scheduled, total: rawTotal,
       value={loading ? "-" : total}
       label={`${activeCount} active`}
       loading={loading}
+      compact
       href="/campaigns"
     />
   );

@@ -20,6 +20,8 @@ import {
   ErrorState,
   SectionHeader,
   Table,
+  Pagination,
+  usePagination,
   errorMessage,
   formatDate,
 } from "@/components/ui";
@@ -62,6 +64,7 @@ export default function WhatsAppMessagesTab() {
   });
 
   const messages = data ?? [];
+  const pagination = usePagination(messages, 5);
   const closeDeliveryView = () => {
     setDeliveryView(null);
     setDeliveryId(null);
@@ -130,7 +133,7 @@ export default function WhatsAppMessagesTab() {
           <>
             <div className="no-scrollbar max-h-[480px] overflow-y-auto overscroll-contain md:max-h-[340px]">
               <Table head={TEMPLATE_COLUMNS.map((column) => column.label)} columns={TEMPLATE_COLUMNS} label="WhatsApp messages" className="blue-table">
-                {messages.map((m) => (
+                {pagination.pageItems.map((m) => (
                   <tr key={m.id}>
                     <td className="px-4 py-3 font-medium text-heading">{m.name}</td>
                     <td className="px-4 py-3 text-body">{m.template_id}</td>
@@ -143,6 +146,7 @@ export default function WhatsAppMessagesTab() {
                 ))}
               </Table>
             </div>
+            <Pagination {...pagination} noun="messages" />
           </>
         )}
       </div>

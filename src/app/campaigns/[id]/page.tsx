@@ -3,10 +3,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {  useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -28,7 +29,6 @@ import {
   PhoneOff,
   Play,
   Radio,
-  Receipt,
   Settings2,
   Tags,
   Timer,
@@ -49,6 +49,7 @@ import {
   useCampaignReport,
   useCampaignUnclassifiedCalls,
   useClassifications,
+  useLiveCallsAllocation,
   usePlivoPools,
   usePostCampaignCallOutcome,
   useRepresentatives,
@@ -57,13 +58,13 @@ import {
 import { showErrorNotification, showSuccessNotification } from "@/hooks/useNotification";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import PageHeader from "@/components/PageHeader";
+import Portal from "@/components/ui/Portal";
 import { formatDays, formatWindow } from "@/features/campaigns/components/CampaignsTab";
 import DispatchPanel, { useToggleDispatch } from "@/features/campaigns/components/DispatchPanel";
 import CampaignCosts from "@/features/campaigns/components/CampaignCosts";
 import SelectMenu from "@/components/SelectMenu";
-import { PAGE_SIZE } from "@/lib/constants";
 import StatCard from "@/features/dashboard/components/StatCard";
-import { exportCampaignClassificationSheet, type ClassificationCall, type ClassificationCallsResponse } from "@/lib/callingAgentApi";
+import { exportCampaignClassificationSheet, getCampaignClassificationCalls, type ClassificationCall, type ClassificationCallsResponse } from "@/lib/callingAgentApi";
 
 
 import {
@@ -92,6 +93,7 @@ import { CALL_COLUMNS } from "@/components/skeletons/table-columns";
 
 const OUTCOMES: CallOutcome[] = ["completed", "no_answer", "not_connected", "busy", "failed", "hung_up", "cancelled"];
 const CALL_HEAD = CALL_COLUMNS.map((column) => column.label);
+const CALL_PAGE_SIZES = [1, 5, 10, 15];
 const formatCallCost = (amount: number) => `₹${formatMoney(amount, 2)}`;
 const formatCallbackAtIST = (value: string | null | undefined) => {
   if (!value) return "-";
@@ -184,6 +186,7 @@ function CampaignDetails() {
   const ids = useCampaignIds();
   const exists = ids.data?.includes(id) ?? false;
   const campaignQuery = useCampaign(id, ids.isSuccess && exists);
+  const liveCallsAllocation = useLiveCallsAllocation();
   const plivoPools = usePlivoPools();
   const report = useCampaignReport(id, campaignQuery.isSuccess);
  const costCalls = useCampaignCalls(id, campaignQuery.isSuccess && (tab === "costs" || tab === "overview" || tab === "calls"));
@@ -209,7 +212,7 @@ function CampaignDetails() {
       aria-label="Back to campaigns"
       title="Back to campaigns"
       onClick={() => router.push("/?tab=campaigns")}
-      className="btn-blue-filled mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <ArrowLeft size={18} aria-hidden="true" />
     </button>
@@ -220,7 +223,7 @@ function CampaignDetails() {
   if (ids.isError || campaignQuery.isError) {
     const err = (ids.error ?? campaignQuery.error) as Error;
     return (
-      <div className="space-y-6">
+      <div className="mx-auto max-w-7xl space-y-8 px-6 py-6">
         <PageHeader title="Campaign" leading={backButton} />
         <ErrorState message={err.message} onRetry={() => (ids.isError ? ids.refetch() : campaignQuery.refetch())} />
       </div>
@@ -229,7 +232,7 @@ function CampaignDetails() {
 
   if (!campaign) {
     return (
-      <div className="space-y-6">
+      <div className="mx-auto max-w-7xl space-y-8 px-6 py-6">
         <PageHeader title="Campaign not found" leading={backButton} />
         <EmptyState
           title="This campaign doesn't exist"
@@ -275,7 +278,8 @@ function CampaignDetails() {
   const callCount = report.data?.summary.total_calls;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-7xl min-w-0 overflow-x-hidden px-6 py-6 pb-24">
+      <div className="border-b border-hairline">
       <PageHeader
         title={campaign.name}
         leading={backButton}
@@ -304,16 +308,15 @@ function CampaignDetails() {
           </>
         }
       />
-
-      <div>
         <Tabs
           label="Campaign sections"
           tabs={TABS.map((t) => (t.id === "calls" && callCount !== undefined ? { ...t, count: callCount } : t))}
           active={tab}
           onChange={setTab}
         />
-        <div role="tabpanel" className="space-y-6 pt-6">
-{tab === "overview" && <Overview campaignId={id} report={report.data} callsSummary={costCalls.data?.summary} callsLoading={costCalls.isLoading} loading={report.isLoading} error={report.isError ? (report.error as Error).message : null} onRetry={() => report.refetch()} lastSchedule={schedule.data} />}
+      </div>
+      <div role="tabpanel" className="relative z-0 min-w-0 space-y-6 overflow-x-hidden pt-4">
+{tab === "overview" && <Overview campaignId={id} maxLiveCalls={liveCallsAllocation.data?.campaigns.find((item) => item.id === id)?.max_live_calls} maxLiveCallsLoading={liveCallsAllocation.isLoading} report={report.data} callsSummary={costCalls.data?.summary} callsLoading={costCalls.isLoading} loading={report.isLoading} error={report.isError ? (report.error as Error).message : null} onRetry={() => report.refetch()} lastSchedule={schedule.data} />}
           {tab === "calls" && (
             <CallsCard
               campaignId={id}
@@ -340,23 +343,6 @@ function CampaignDetails() {
             <CampaignClassificationChart campaignId={id} agentId={campaign.agent_id} />
           )}
           {tab === "settings" && <SettingsTab campaign={campaign} />}
-        </div>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
-          <Button variant="secondary" className="btn-blue h-11 w-full min-w-0 sm:w-auto" onClick={() => router.push("/?tab=campaigns")}>
-            Cancel
-          </Button>
-          <Button
-            className="btn-blue-filled h-11 w-full min-w-0 sm:w-auto"
-            disabled={tab === TABS[TABS.length - 1].id}
-            onClick={() => {
-              const activeIndex = TABS.findIndex((item) => item.id === tab);
-              const nextTab = TABS[activeIndex + 1];
-              if (nextTab) setTab(nextTab.id);
-            }}
-          >
-            Next
-          </Button>
-        </div>
       </div>
     </div>
   );
@@ -633,12 +619,14 @@ function CampaignClassificationCalls({
   onBack: () => void;
 }) {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   const [search, setSearch] = useState("");
-  const pageSize = 10;
+  const [status, setStatus] = useState("");
   const calls = useCampaignClassificationCalls(campaignId, classificationId, {
     page,
     page_size: pageSize,
     search: search.trim() || undefined,
+    status: status || undefined,
   });
 
   return (
@@ -652,8 +640,11 @@ function CampaignClassificationCalls({
       page={page}
       pageSize={pageSize}
       onPageChange={setPage}
+      onPageSizeChange={(value) => { setPageSize(value); setPage(1); }}
       search={search}
       onSearchChange={(value) => { setSearch(value); setPage(1); }}
+      status={status}
+      onStatusChange={(value) => { setStatus(value); setPage(1); }}
       exportCategoryId={exportCategoryId}
       onBack={onBack}
       onRetry={() => calls.refetch()}
@@ -663,8 +654,9 @@ function CampaignClassificationCalls({
 
 function CampaignUnclassifiedCalls({ campaignId, totalCalls, exportCategory, onBack }: { campaignId: string; totalCalls: number; exportCategory: string; onBack: () => void }) {
   const [page, setPage] = useState(1);
-  const pageSize = 10;
-  const calls = useCampaignUnclassifiedCalls(campaignId, { page, page_size: pageSize });
+  const [pageSize, setPageSize] = useState(5);
+  const [status, setStatus] = useState("");
+  const calls = useCampaignUnclassifiedCalls(campaignId, { page, page_size: pageSize, status: status || undefined });
 
   return (
     <ClassificationCallsPanel
@@ -677,6 +669,9 @@ function CampaignUnclassifiedCalls({ campaignId, totalCalls, exportCategory, onB
       page={page}
       pageSize={pageSize}
       onPageChange={setPage}
+      onPageSizeChange={(value) => { setPageSize(value); setPage(1); }}
+      status={status}
+      onStatusChange={(value) => { setStatus(value); setPage(1); }}
       exportCategory={exportCategory}
       onBack={onBack}
       onRetry={() => calls.refetch()}
@@ -694,8 +689,11 @@ function ClassificationCallsPanel({
   page,
   pageSize,
   onPageChange,
+  onPageSizeChange,
   search: controlledSearch,
   onSearchChange,
+  status: controlledStatus = "",
+  onStatusChange,
   exportCategoryId,
   exportCategory,
   onBack,
@@ -710,8 +708,11 @@ function ClassificationCallsPanel({
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
   search?: string;
   onSearchChange?: (search: string) => void;
+  status?: string;
+  onStatusChange?: (status: string) => void;
   exportCategoryId?: string;
   exportCategory?: string;
   onBack: () => void;
@@ -720,8 +721,9 @@ function ClassificationCallsPanel({
   const calls = useMemo(() => data?.calls ?? [], [data?.calls]);
   const [localSearch, setLocalSearch] = useState("");
   const search = controlledSearch ?? localSearch;
+  const status = controlledStatus;
   const serverSearchEnabled = controlledSearch !== undefined && onSearchChange !== undefined;
-  const total = serverSearchEnabled && search.trim()
+  const total = (serverSearchEnabled && search.trim()) || status
     ? data?.total ?? 0
     : Math.max(data?.total ?? 0, fallbackTotal);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -729,21 +731,64 @@ function ClassificationCallsPanel({
   const [selectedCall, setSelectedCall] = useState<ClassificationCall | null>(null);
   const showCallsSkeleton = useSkeletonVisibility(loading);
   const [lastOpenedCallId, setLastOpenedCallId] = useState<string | null>(null);
+  const [knownStatuses, setKnownStatuses] = useState<string[]>([]);
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const statusMenuRef = useRef<HTMLDivElement>(null);
+  const statusOptionsMenuRef = useRef<HTMLDivElement>(null);
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    const pageStatuses = calls.map((call) => call.status).filter((value): value is string => Boolean(value));
+    if (pageStatuses.length) setKnownStatuses((current) => Array.from(new Set([...current, ...pageStatuses])).sort());
+  }, [calls]);
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    const closeOnOutsideMouseDown = (event: MouseEvent) => {
+      if (!statusMenuRef.current?.contains(event.target as Node) && !statusOptionsMenuRef.current?.contains(event.target as Node)) setStatusMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setStatusMenuOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideMouseDown);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideMouseDown);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [statusMenuOpen]);
+  useEffect(() => {
+    if (!statusMenuOpen) {
+      setStatusMenuAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = statusMenuRef.current?.getBoundingClientRect();
+      if (rect) setStatusMenuAnchor({ left: rect.left, top: rect.bottom + 4 });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
+    };
+  }, [statusMenuOpen]);
   const visibleCalls = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const filtered = serverSearchEnabled
+    const filtered = (serverSearchEnabled || onStatusChange)
       ? calls
       : calls.filter((call) => !term || [call.name, call.phone, call.status, call.classification]
           .some((value) => value?.toLowerCase().includes(term)));
-    if (durationOrder === "normal") return filtered;
-    return filtered.sort((a, b) => {
+    const statusFiltered = status ? filtered.filter((call) => call.status === status) : filtered;
+    if (durationOrder === "normal") return statusFiltered;
+    return statusFiltered.sort((a, b) => {
         const aDuration = a.duration_seconds ?? -1;
         const bDuration = b.duration_seconds ?? -1;
         if (aDuration < 0) return bDuration < 0 ? 0 : 1;
         if (bDuration < 0) return -1;
         return durationOrder === "desc" ? bDuration - aDuration : aDuration - bDuration;
       });
-  }, [calls, durationOrder, search, serverSearchEnabled]);
+  }, [calls, durationOrder, search, serverSearchEnabled, status, onStatusChange]);
+  const statusOptions = knownStatuses;
   const mobileCallItems = visibleCalls.map((call, index) => {
     const rowId = call.call_uuid ?? call.attempt_id ?? `${page}-${index}`;
     return {
@@ -774,7 +819,7 @@ function ClassificationCallsPanel({
 
   return (
     <div className="space-y-4">
-      <Button className="btn-blue-filled" onClick={onBack}>
+      <Button variant="ghost" className="!bg-transparent !shadow-none hover:!bg-transparent" onClick={onBack}>
         <ArrowLeft size={16} aria-hidden /> All classifications
       </Button>
 
@@ -804,6 +849,7 @@ function ClassificationCallsPanel({
             categoryId={exportCategoryId}
             category={exportCategory}
             search={search}
+            status={status}
           />
           </div>
         </div>
@@ -817,11 +863,60 @@ function ClassificationCallsPanel({
             text={search.trim() ? "Try another name or phone number." : "No call records are available yet."}
           />
         ) : (
-            <div className="blue-fields space-y-4">
-            <Table className="blue-table" head={[
+            <div className="blue-fields space-y-0">
+            <Table className="blue-table !overflow-visible !rounded-none !border-b-0" headClassNames={["rounded-tl-lg", "", "", "", "rounded-tr-lg"]} head={[
               "Name",
               "Mobile number",
-              "Status",
+              <div key="status-filter" ref={statusMenuRef} className="relative inline-block text-left normal-case tracking-normal">
+                <button
+                  type="button"
+                  aria-label={`Filter calls by status: ${status ? status.replaceAll("_", " ") : "All"}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={statusMenuOpen}
+                  aria-controls="classification-status-filter-menu"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setStatusMenuOpen((open) => !open);
+                  }}
+                  className="inline-flex h-7 items-center gap-2 rounded-md border border-gray-300 px-2.5 text-xs font-normal text-gray-700 hover:border-gray-400"
+                >
+                  <span>Status: {status ? status.replaceAll("_", " ") : "All"}</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+                {statusMenuOpen && statusMenuAnchor && (
+                  <Portal>
+                  <div
+                    id="classification-status-filter-menu"
+                    ref={statusOptionsMenuRef}
+                    role="listbox"
+                    aria-label="Filter by status"
+                    style={{ position: "fixed", left: statusMenuAnchor.left, top: statusMenuAnchor.top }}
+                    className="fixed z-[70] max-h-60 min-w-40 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-md dark:bg-slate-900"
+                  >
+                    {[{ value: "", label: "All" }, ...statusOptions.map((option) => ({ value: option, label: option.replaceAll("_", " ") }))].map((option) => {
+                      const selected = status === option.value;
+                      return (
+                        <button
+                          key={option.value || "all"}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onStatusChange?.(option.value);
+                            setStatusMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-left text-xs text-gray-700 hover:text-black ${selected ? "font-medium" : "font-normal"}`}
+                        >
+                          <span>{option.label}</span>
+                          {selected && <Check size={14} aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  </Portal>
+                )}
+              </div>,
               <SortHead
                 key="duration-sort"
                 label="Duration"
@@ -874,11 +969,19 @@ function ClassificationCallsPanel({
               ))}
             </Table>
 
-            <div className="flex flex-col gap-3 border-t border-hairline pt-4 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-              <span aria-live="polite">
-                Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, total)} of {total} calls
-              </span>
-            {pageCount > 1 && (
+            <div className="flex flex-col gap-3 rounded-b-lg border-x border-b border-t border-hairline px-4 pb-4 pt-4 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-3">
+                <span aria-live="polite">
+                  Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, total)} of {total} calls
+                </span>
+                <label className="flex items-center gap-2">
+                  <span>Rows</span>
+                  <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+                    {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+              </div>
+            {total > pageSize && (
               <div className="flex items-center justify-between gap-2 sm:justify-end">
                 <span>Page {page} of {pageCount} · {total} calls</span>
                 <div className="flex gap-2">
@@ -907,12 +1010,14 @@ function ClassificationExportButton({
   categoryId,
   category,
   search,
+  status,
   categories,
 }: {
   campaignId: string;
   categoryId?: string;
   category?: string;
   search?: string;
+  status?: string;
   categories?: Array<{ id: string | null; name: string }>;
 }) {
   const [exporting, setExporting] = useState(false);
@@ -926,13 +1031,15 @@ function ClassificationExportButton({
         category_id: categoryId ?? selectedOption?.id ?? undefined,
         category: category ?? (selectedOption?.id === null ? "unclassified" : undefined),
         search,
+        status: status || undefined,
       });
       const objectUrl = URL.createObjectURL(file);
       const link = document.createElement("a");
       const categoryLabel = category ?? selectedOption?.name;
       const categorySlug = categoryLabel?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const statusSlug = status?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
       link.href = objectUrl;
-      link.download = `campaign-${campaignId}-classifications${categorySlug ? `-${categorySlug}` : categoryId ? "-selected" : ""}.xlsx`;
+      link.download = `campaign-${campaignId}-classifications-${categorySlug ?? (categoryId ? "selected" : "all-categories")}-${statusSlug}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1072,6 +1179,8 @@ function ClassificationCallDrawer({
 
 function Overview({
   campaignId,
+  maxLiveCalls,
+  maxLiveCallsLoading,
   report,
   callsSummary,
   callsLoading,
@@ -1081,6 +1190,8 @@ function Overview({
   lastSchedule,
 }: {
   campaignId: string;
+  maxLiveCalls?: number;
+  maxLiveCallsLoading: boolean;
   report: CampaignReport | undefined;
   callsSummary?: CampaignCallsSummary;
   callsLoading: boolean;
@@ -1100,20 +1211,17 @@ function Overview({
   const c = (n: React.ReactNode) => (callsLoading || callsSummary === undefined ? "-" : n);
   return (
     <>
-      <div className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="campaign-detail-stat-cards grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard title="Leads to call" value={v(s?.total_calls)} icon={<PhoneCall />} color="blue" loading={loading} subtext={s ? `${s.queued_calls} still queued` : undefined} />
         <StatCard title="Calls made" value={c(callsSummary?.total_calls_made)} icon={<PhoneCall />} color="pink" loading={callsLoading || callsSummary === undefined} subtext="Across all attempts" />
         <StatCard title="Answered" value={v(s?.answered_calls)} icon={<CheckCircle2 />} color="emerald" loading={loading} subtext={s ? `Completed or hung up${pct(s.answered_calls)}` : undefined} />
         <StatCard title="Transferred" value={v(s?.transferred_calls)} icon={<PhoneForwarded />} color="purple" loading={loading} subtext={s ? `To transfer agent${pct(s.transferred_calls)}` : undefined} />
         <StatCard title="Not reached" value={v(s?.failed_calls)} icon={<PhoneOff />} color="red" loading={loading} subtext={s ? `Failed or no answer${pct(s.failed_calls)}` : undefined} />
         <StatCard title="Live right now" value={v(s?.live_calls)} icon={<Radio />} color="orange" loading={loading} subtext="Dialing or talking" />
+        <StatCard title="Max live calls" value={maxLiveCalls ?? "-"} icon={<Radio />} color="amber" loading={maxLiveCallsLoading} subtext="Campaign concurrency cap" />
         <StatCard title="Talk time" value={v(formatDuration(s?.total_call_seconds))} icon={<Clock />} color="violet" loading={loading} subtext={s ? `${s.total_call_minutes} min total` : undefined} />
-        <StatCard title="Plivo billing" value={c(formatMoney(plivoBilling, 2))} icon={<Receipt />} color="amber" loading={loading || callsLoading} subtext="Billed by Plivo" />
-        <StatCard title="AI cost" value={c(formatMoney(aiCost, 2))} icon={<IndianRupee />} color="teal" loading={loading || callsLoading} subtext="STT, LLM, TTS and tax" />
         <StatCard title="Total campaign cost" value={c(totalCampaignCost === undefined ? "-" : formatMoney(totalCampaignCost, 2))} icon={<IndianRupee />} color="sky" loading={loading || callsLoading} subtext="AI cost + Plivo billing" />
-        <div className="col-span-2 min-w-0 md:col-span-1">
-          <StatCard title="Running for" value={v(formatDuration(s?.total_run_seconds))} icon={<Timer />} color="indigo" loading={loading} subtext="Since the campaign started" />
-        </div>
+        <StatCard title="Running for" value={v(formatDuration(s?.total_run_seconds))} icon={<Timer />} color="indigo" loading={loading} subtext="Since the campaign started" />
       </div>
 
       <DispatchPanel campaignId={campaignId} />
@@ -1161,7 +1269,7 @@ function CallsCard({
   const [callerNumberFilter, setCallerNumberFilter] = useState("all");
   const [poolFilter, setPoolFilter] = useState("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(5);
   const [page, setPage] = useState(1);
   const [selectedCallback, setSelectedCallback] = useState<CampaignCallbacksResponse["callbacks"][number] | null>(null);
   const callbacksQuery = useCampaignCallbacks(campaignId, filter === "callbacks");
@@ -1178,7 +1286,7 @@ const [selectedCallId, setSelectedCallId] = useState<string | null>(null); // "L
 useEffect(() => {
   const media = window.matchMedia("(min-width: 768px)");
   const updatePageSize = () => {
-    setPageSize(media.matches ? 20 : PAGE_SIZE);
+    setPageSize(media.matches ? 20 : 5);
     setPage(1);
   };
   updatePageSize();
@@ -1633,36 +1741,44 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
                 />
               ))}
             </Table>
-            {filter === "callbacks" ? (
-              <div className="flex flex-col gap-2 px-1 pb-3 pt-2 md:flex-row md:items-center md:justify-between">
-                <p className="text-sm text-blue-600 dark:text-blue-400" aria-live="polite">
-                  Showing {(callbackPage - 1) * pageSize + 1}-{Math.min(callbackPage * pageSize, callbackItems.length)} of {callbackItems.length} callbacks
-                </p>
-                {callbackItems.length > pageSize && (
-                  <nav aria-label="Callbacks pagination" className="flex items-center gap-2 md:flex-none">
-                    <button type="button" disabled={callbackPage <= 1} onClick={() => setPage(callbackPage - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
-                    <span className="shrink-0 whitespace-nowrap text-sm font-medium text-blue-600 dark:text-blue-400" aria-live="polite">Page {callbackPage} of {callbackPageCount}</span>
-                    <button type="button" disabled={callbackPage >= callbackPageCount} onClick={() => setPage(callbackPage + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
-                  </nav>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2 px-1 pb-3 pt-2 md:flex-row md:items-center md:justify-between">
-                <p className="text-sm text-blue-600 dark:text-blue-400" aria-live="polite">
-                  Showing {pagination.total === 0 ? 0 : pagination.start + 1}-{Math.min(pagination.start + pagination.pageSize, pagination.total)} of {pagination.total} calls
-                </p>
-                {pagination.total > pagination.pageSize && (
-                  <nav aria-label="Calls pagination" className="flex items-center gap-2 md:flex-none">
-                    <button type="button" disabled={pagination.page <= 1} onClick={() => pagination.setPage(pagination.page - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
-                    <span className="shrink-0 whitespace-nowrap text-sm font-medium text-blue-600 dark:text-blue-400" aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
-                    <button type="button" disabled={pagination.page >= pagination.pageCount} onClick={() => pagination.setPage(pagination.page + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
-                  </nav>
-                )}
-              </div>
-            )}
           </div>
         )}
       </Card>
+
+      {!error && (
+        (filter === "callbacks" && !callbacksQuery.isError && !callbacksQuery.isLoading && callbackItems.length > 0) ||
+        (filter !== "callbacks" && (loading || list.length > 0))
+      ) && (filter === "callbacks" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3 pt-2">
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <span>Rows</span>
+            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+              {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {callbackItems.length > pageSize && (
+            <nav aria-label="Callbacks pagination" className="flex items-center gap-2">
+              <button type="button" disabled={callbackPage <= 1} onClick={() => setPage(callbackPage - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
+              <button type="button" disabled={callbackPage >= callbackPageCount} onClick={() => setPage(callbackPage + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
+            </nav>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3 pt-2">
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <span>Rows</span>
+            <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+              {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {pagination.total > pagination.pageSize && (
+            <nav aria-label="Calls pagination" className="flex items-center gap-2">
+              <button type="button" disabled={pagination.page <= 1} onClick={() => pagination.setPage(pagination.page - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Previous</button>
+              <button type="button" disabled={pagination.page >= pagination.pageCount} onClick={() => pagination.setPage(pagination.page + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[36px] md:min-w-[96px] md:flex-none">Next</button>
+            </nav>
+          )}
+        </div>
+      ))}
 
       {selectedCallback && (
         <Drawer title={selectedCallback.lead_name || "Callback details"} onClose={() => setSelectedCallback(null)}>
@@ -1788,8 +1904,26 @@ function CallDrawer({
   const postOutcome = usePostCampaignCallOutcome();
   const [outcome, setOutcome] = useState<CallOutcome | "">("");
   const callDetail = details.data?.call;
+  const classifications = useCampaignClassifications(campaignId);
+  const classificationCalls = useQuery({
+    queryKey: ["call-classification-lookup", campaignId, callId, callDetail?.phone, classifications.data?.classifications.map((item) => item.id)],
+    enabled: Boolean(classifications.data?.classifications.length),
+    queryFn: async () => {
+      const categories = classifications.data?.classifications ?? [];
+      const matches = await Promise.all(categories.map(async (category) => {
+        const result = await getCampaignClassificationCalls(campaignId, category.id, { page: 1, page_size: 100, search: callDetail?.phone ?? undefined });
+        const digits = (value: string | null | undefined) => value?.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "") ?? "";
+        const targetPhone = digits(callDetail?.phone);
+        return result.calls.some((item) => item.call_uuid === callId || (targetPhone && digits(item.phone).endsWith(targetPhone.slice(-10)))) ? category.name : null;
+      }));
+      return matches.find(Boolean) ?? null;
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
   const live = callDetail ? ACTIVE.has(callDetail.status.toLowerCase()) : false;
   const attempts = [...(details.data?.attempts ?? [])].sort((a, b) => b.attempt_no - a.attempt_no);
+  const failureReason = callDetail?.failure_reason ?? attempts.find((attempt) => attempt.failure_reason)?.failure_reason;
 
   const save = () => {
     if (!outcome) return;
@@ -1820,6 +1954,10 @@ function CallDrawer({
               { label: "Attempts", value: <span className="tnum">{callDetail.attempt_count} of {callDetail.max_attempts}</span> },
               { label: "Scheduled_At", value: formatDateWithSeconds(callDetail.scheduled_at) },
               { label: "Called from", value: <span className="tnum">{callDetail.caller_number ?? "-"}</span> },
+              { label: "Classification", value: callDetail.classification || classificationCalls.data || callDetail.tag || (classificationCalls.isLoading ? "Loading…" : "-" ) },
+              ...(callDetail.status.trim().toLowerCase() === "failed" && failureReason
+                ? [{ label: "Failure reason", value: failureReason, wide: failureReason.length > 22 }]
+                : []),
               { label: "Created", value: formatDateWithSeconds(callDetail.created_at) },
               { label: "Updated", value: formatDateWithSeconds(callDetail.updated_at) },
             ]}

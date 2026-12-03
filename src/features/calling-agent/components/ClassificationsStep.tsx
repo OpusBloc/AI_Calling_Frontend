@@ -81,7 +81,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
   const [formError, setFormError] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
-  const pageSize = 6;
+  const [pageSize, setPageSize] = useState(5);
 
   const [viewingCalls, setViewingCalls] = useState<{
     classificationId?: string | null;
@@ -429,10 +429,18 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
       {/* Footer / pagination */}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--classification-muted)]">
-          <span className="font-mono text-xs">
-            {total === 0 ? 0 : start + 1}–{Math.min(start + pageSize, total)} of {total} classifications
-          </span>
-          {total > 6 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-xs">
+              {total === 0 ? 0 : start + 1}–{Math.min(start + pageSize, total)} of {total} classifications
+            </span>
+            <label className="flex items-center gap-2 text-xs">
+              <span>Rows</span>
+              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+                {[1, 5, 10, 15].map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          </div>
+          {total > pageSize && (
             <div className="flex items-center gap-2">
               <Button className="btn-blue-filled" onClick={() => setPage(safePage - 1)} disabled={safePage <= 1}>
                 Previous

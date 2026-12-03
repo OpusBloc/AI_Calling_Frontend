@@ -73,6 +73,8 @@ export interface Agent {
   stt_model?: string | null;
   tts_provider?: string | null;
   tts_model?: string | null;
+  pace?: number | null;
+  plivo_tts_sample_rate?: number | null;
   silence_check_seconds?: number | null;
   silence_prompt?: string | null;
   silence_hangup_seconds?: number | null;
@@ -166,8 +168,36 @@ export const listPlivoVoices = async (language?: string): Promise<PlivoVoice[]> 
 };
 
 /** Generate a WAV preview with a Plivo stock voice. */
-export const speakPlivoVoice = (body: { voice_id: string; text: string }) =>
-  api<Blob>("/voices/plivo/speak", { method: "POST", body, responseType: "blob" });
+export const speakPlivoVoice = (body: {
+  voice_id: string;
+  text: string;
+  language?: string;
+  pace?: number;
+  plivo_tts_sample_rate?: number;
+}): Promise<{ audio: Blob; sampleRate: number }> =>
+  api<Response>("/voices/plivo/speak", { method: "POST", body, responseType: "response" }).then(async (response) => {
+    const audio = await response.blob();
+    const responseRate = Number(response.headers.get("X-Audio-Sample-Rate"));
+    if (Number.isInteger(responseRate) && responseRate > 0) {
+      return { audio, sampleRate: responseRate };
+    }
+
+    const header = await audio.slice(0, 64).arrayBuffer();
+    const bytes = new DataView(header);
+    if (bytes.getUint32(0, true) !== 0x46464952 || bytes.getUint32(8, true) !== 0x45564157) {
+      throw new Error("The Plivo preview did not return a valid WAV file.");
+    }
+    let offset = 12;
+    while (offset + 8 <= bytes.byteLength) {
+      const chunkId = bytes.getUint32(offset, true);
+      const chunkSize = bytes.getUint32(offset + 4, true);
+      if (chunkId === 0x20746d66 && chunkSize >= 16 && offset + 16 <= bytes.byteLength) {
+        return { audio, sampleRate: bytes.getUint32(offset + 12, true) };
+      }
+      offset += 8 + chunkSize + (chunkSize % 2);
+    }
+    throw new Error("The Plivo preview WAV is missing its sample rate.");
+  });
 
 export interface VoiceSample {
   id: string;
@@ -499,12 +529,13 @@ export const getCampaignClassifications = (campaignId: string) =>
 export const getCampaignClassificationCalls = (
   campaignId: string,
   classificationId: string,
-  params?: { page?: number; page_size?: number; search?: string },
+  params?: { page?: number; page_size?: number; search?: string; status?: string },
 ) => {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
   if (params?.page_size) query.set("page_size", String(params.page_size));
   if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.status) query.set("status", params.status);
   const qs = query.toString();
   return api<ClassificationCallsResponse>(
     `/campaigns/${campaignId}/classifications/${classificationId}/calls${qs ? `?${qs}` : ""}`,
@@ -514,12 +545,13 @@ export const getCampaignClassificationCalls = (
 /** Download campaign leads with their classification and call details as an XLSX. */
 export const exportCampaignClassificationSheet = (
   campaignId: string,
-  params?: { category_id?: string; category?: string; search?: string },
+  params?: { category_id?: string; category?: string; search?: string; status?: string },
 ) => {
   const query = new URLSearchParams();
   if (params?.category_id) query.set("category_id", params.category_id);
   if (params?.category) query.set("category", params.category);
   if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.status) query.set("status", params.status);
   const qs = query.toString();
   return api<Blob>(
     `/campaigns/${campaignId}/classifications/export${qs ? `?${qs}` : ""}`,
@@ -529,11 +561,12 @@ export const exportCampaignClassificationSheet = (
 
 export const getCampaignUnclassifiedCalls = (
   campaignId: string,
-  params?: { page?: number; page_size?: number },
+  params?: { page?: number; page_size?: number; status?: string },
 ) => {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
   if (params?.page_size) query.set("page_size", String(params.page_size));
+  if (params?.status) query.set("status", params.status);
   const qs = query.toString();
   return api<ClassificationCallsResponse>(
     `/campaigns/${campaignId}/classifications/unclassified/calls${qs ? `?${qs}` : ""}`,

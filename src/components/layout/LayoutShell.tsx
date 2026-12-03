@@ -30,7 +30,7 @@ export default function LayoutShell({
   if (pathname.startsWith("/auth")) return <>{children}</>;
 
   return (
-    <div className="ob-layout">
+      <div className="ob-layout">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-heading focus:shadow-lg"
@@ -44,9 +44,9 @@ export default function LayoutShell({
         <Suspense fallback={<header className="h-[52px] shrink-0 border border-hairline bg-surface/80" aria-hidden="true" />}>
           {topbar}
         </Suspense>
-        <main id="main" ref={mainRef} tabIndex={-1} className="min-h-0 flex-1 overflow-hidden bg-surface shadow-sm outline-none">
+        <main id="main" ref={mainRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface shadow-sm outline-none">
           <div className={`content-scroll ob-main-content ${pathname === "/" ? "no-scrollbar" : ""}`}>
-            {children}
+            <div className="app-page-container w-full max-w-[1600px] mx-auto px-3 pt-4 sm:px-4 lg:px-6">{children}</div>
           </div>
         </main>
       </div>

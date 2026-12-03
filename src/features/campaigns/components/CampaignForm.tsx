@@ -607,7 +607,7 @@ localStorage.setItem(CAMPAIGN_DRAFT_KEY,JSON.stringify(draft));
           aria-label="Back to campaigns"
           title="Back to campaigns"
           onClick={() => router.replace(backHref)}
-          className="btn-blue-filled mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ArrowLeft size={18} aria-hidden="true" />
         </button>

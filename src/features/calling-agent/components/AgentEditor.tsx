@@ -106,6 +106,7 @@ const withDefaultModels = (
   const ttsProviders = options.tts_provider ?? [];
   const ttsProvider = draft.ttsProvider ||
     (ttsProviders.includes("sarvam") ? "sarvam" : ttsProviders[0] ?? "");
+  const ttsModel = draft.ttsModel || options.tts_model?.[ttsProvider]?.[0] || "";
 
   return {
     ...draft,
@@ -114,7 +115,13 @@ const withDefaultModels = (
     sttProvider,
     sttModel: draft.sttModel || options.stt_model[sttProvider]?.[0] || "",
     ttsProvider,
-    ttsModel: draft.ttsModel || options.tts_model?.[ttsProvider]?.[0] || "",
+    ttsModel,
+    plivoTtsSampleRate:
+      draft.plivoTtsSampleRate ??
+      (ttsProvider.trim().toLowerCase() === "plivo" &&
+      ttsModel.trim().toLowerCase() === "koyal-v1"
+        ? 8000
+        : null),
   };
 };
 
@@ -131,6 +138,8 @@ const comparable = (d: AgentDraft) =>
     sttModel: d.sttModel,
     ttsProvider: d.ttsProvider,
     ttsModel: d.ttsModel,
+    pace: d.pace,
+    plivoTtsSampleRate: d.plivoTtsSampleRate,
     silenceCheck: d.silenceCheckSeconds,
     silencePrompt: d.silencePrompt,
     silenceHangup: d.silenceHangupSeconds,
@@ -323,7 +332,6 @@ export default function AgentEditor({
   };
 
   const activeTab = TABS[tabIndex];
-  const newAgentReview = isNew && activeTab.id === "review";
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -479,6 +487,12 @@ export default function AgentEditor({
             greeting={draft.greeting}
             language={draft.primaryLanguage}
             ttsProvider={draft.ttsProvider}
+            pace={draft.pace}
+            onPaceChange={(pace) => setDraft((d) => ({ ...d, pace }))}
+            plivoTtsSampleRate={draft.plivoTtsSampleRate ?? 8000}
+            onPlivoTtsSampleRateChange={(plivoTtsSampleRate) =>
+              setDraft((d) => ({ ...d, plivoTtsSampleRate }))
+            }
             onEditGreeting={() => goTo("details")}
           />
         )}
@@ -530,18 +544,19 @@ export default function AgentEditor({
           <AgentReview draft={draft} missing={missing} onEdit={goTo} />
         )}
 
-        <div className="-mx-5 -mb-5 mt-6 grid grid-cols-2 gap-3 rounded-b-lg border-t border-[#dfe4ef] bg-white px-5 py-4 sm:-mx-6 sm:-mb-6 sm:flex sm:items-center sm:justify-between sm:px-6">
-          <button
-            type="button"
-            onClick={() => goTo(TABS[Math.max(0, tabIndex - 1)].id)}
-            disabled={tabIndex === 0}
-            aria-label="Back"
-            title="Back"
-            className={clsx("btn-blue-filled inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto", newAgentReview && "order-2 sm:order-none")}
-          >
-            <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" /> Back
-          </button>
-          <div className="contents sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+        <div className="-mx-5 -mb-5 mt-6 flex flex-wrap items-center justify-end gap-3 rounded-b-lg border-t border-[#dfe4ef] bg-white px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+          {activeTab.id !== "details" && (
+            <button
+              type="button"
+              onClick={() => goTo(TABS[Math.max(0, tabIndex - 1)].id)}
+              aria-label="Back"
+              title="Back"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" /> Back
+            </button>
+          )}
+          <div className="ml-auto flex w-full flex-row flex-wrap items-center justify-end gap-3 sm:w-auto">
             {!isNew && activeTab.id !== "review" && (
               <button
                 type="button"
@@ -558,20 +573,21 @@ export default function AgentEditor({
                 type="button"
                 onClick={handleSubmit}
                 disabled={saving || missing.length > 0 || (!isNew && !dirty)}
-                className={clsx("btn-blue-filled inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto", newAgentReview && "order-1 col-span-2 sm:order-none sm:col-span-1")}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 <Save size={16} strokeWidth={2.2} />
                 {saving ? "Saving…" : isNew ? "Create agent" : "Save changes"}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => goTo(TABS[Math.min(TABS.length - 1, tabIndex + 1)].id)}
-              disabled={tabIndex === TABS.length - 1}
-              className={clsx("btn-blue-filled inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto", newAgentReview && "order-3 sm:order-none")}
-            >
-              Next <ArrowRight size={16} strokeWidth={2.2} />
-            </button>
+            {activeTab.id !== "review" && (
+              <button
+                type="button"
+                onClick={() => goTo(TABS[Math.min(TABS.length - 1, tabIndex + 1)].id)}
+                className="btn-blue-filled inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 sm:w-auto"
+              >
+                Next <ArrowRight size={16} strokeWidth={2.2} />
+              </button>
+            )}
           </div>
         </div>
       </div>

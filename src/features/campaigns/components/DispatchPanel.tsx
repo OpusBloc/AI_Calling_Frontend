@@ -85,36 +85,36 @@ export default function DispatchPanel({ campaignId }: { campaignId: string }) {
 
   return (
     <Card
+      className="campaign-dispatch-card mb-6 w-full min-w-0 rounded-2xl !bg-white dark:!bg-surface"
       title={
-        <span className="flex items-center gap-3">
-          Dispatch
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <span>Dispatch</span>
           {data && <StatusBadge status={data.enabled ? "active" : "paused"} label={data.enabled ? "Placing calls" : "Not placing calls"} />}
         </span>
       }
-      description={
-        data
-          ? `Refreshes every 10 seconds while on · updated ${new Date(data.updated_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })}`
-          : "Whether this campaign is placing calls."
-      }
+      description={!data ? "Whether this campaign is placing calls." : undefined}
+      actions={data ? (
+        <p className="text-xs text-muted lg:text-right">
+          Refreshes every 10s · updated {new Date(data.updated_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+        </p>
+      ) : undefined}
+      actionsClassName="ml-auto w-full min-w-0 lg:w-auto lg:justify-end"
     >
       <SkeletonBoundary loading={status.isLoading} skeleton={<DispatchStatsSkeleton />}>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {stats.map((s, index) => (
-              <div key={s.label} className={clsx(
-                "min-w-0 rounded-md bg-raised px-3 py-2.5",
-                stats.length % 2 === 1 && index === stats.length - 1 && "col-span-2 sm:col-span-1",
-              )}>
-                <dt className="text-xs text-muted">{s.label}</dt>
-                <dd
-                  className={clsx(
-                    "tnum mt-1 text-sm font-semibold",
-                    s.tone === "good" ? "text-gain" : s.tone === "bad" ? "text-loss" : "text-heading",
-                  )}
-                >
-                  {s.value}
-                </dd>
-              </div>
-            ))}
+      <dl className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        {stats.map((s) => (
+          <div key={s.label} className="flex h-full min-h-[96px] min-w-0 flex-col justify-center rounded-2xl border border-hairline bg-blue-50 p-4 shadow-sm dark:bg-blue-950/30">
+            <dt className="text-xs text-muted">{s.label}</dt>
+            <dd
+              className={clsx(
+                "mt-2 break-words font-sans text-2xl font-semibold tabular-nums",
+                s.tone === "good" ? "text-gain" : s.tone === "bad" ? "text-loss" : "text-heading",
+              )}
+            >
+              {s.value}
+            </dd>
+          </div>
+        ))}
       </dl>
       </SkeletonBoundary>
     </Card>

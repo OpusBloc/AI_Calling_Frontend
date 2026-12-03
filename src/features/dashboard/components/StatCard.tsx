@@ -15,17 +15,18 @@ const TONES = {
 type Tone = keyof typeof TONES;
 
 const OVERVIEW_COLORS = {
-  blue: { pill: "bg-blue-100 dark:bg-primary-soft", icon: "text-blue-700 dark:text-primary-soft-text", title: "text-blue-700 dark:text-primary-soft-text" },
-  pink: { pill: "bg-pink-100 dark:bg-primary-soft", icon: "text-pink-700 dark:text-primary-soft-text", title: "text-pink-700 dark:text-primary-soft-text" },
-  emerald: { pill: "bg-emerald-100 dark:bg-primary-soft", icon: "text-emerald-700 dark:text-primary-soft-text", title: "text-emerald-700 dark:text-primary-soft-text" },
-  purple: { pill: "bg-purple-100 dark:bg-primary-soft", icon: "text-purple-700 dark:text-primary-soft-text", title: "text-purple-700 dark:text-primary-soft-text" },
-  red: { pill: "bg-red-100 dark:bg-primary-soft", icon: "text-red-700 dark:text-primary-soft-text", title: "text-red-700 dark:text-primary-soft-text" },
-  orange: { pill: "bg-orange-100 dark:bg-primary-soft", icon: "text-orange-700 dark:text-primary-soft-text", title: "text-orange-700 dark:text-primary-soft-text" },
-  violet: { pill: "bg-violet-100 dark:bg-primary-soft", icon: "text-violet-700 dark:text-primary-soft-text", title: "text-violet-700 dark:text-primary-soft-text" },
-  amber: { pill: "bg-amber-100 dark:bg-primary-soft", icon: "text-amber-700 dark:text-primary-soft-text", title: "text-amber-700 dark:text-primary-soft-text" },
-  teal: { pill: "bg-teal-100 dark:bg-primary-soft", icon: "text-teal-700 dark:text-primary-soft-text", title: "text-teal-700 dark:text-primary-soft-text" },
-  sky: { pill: "bg-sky-100 dark:bg-primary-soft", icon: "text-sky-700 dark:text-primary-soft-text", title: "text-sky-700 dark:text-primary-soft-text" },
-  indigo: { pill: "bg-indigo-100 dark:bg-primary-soft", icon: "text-indigo-700 dark:text-primary-soft-text", title: "text-indigo-700 dark:text-primary-soft-text" },
+  blue: { pill: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
+  pink: { pill: "bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300" },
+  emerald: { pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
+  purple: { pill: "bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300" },
+  red: { pill: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300" },
+  orange: { pill: "bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300" },
+  violet: { pill: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
+  amber: { pill: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
+  teal: { pill: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300" },
+  sky: { pill: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" },
+  indigo: { pill: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300" },
+  green: { pill: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300" },
 } as const;
 
 type OverviewColor = keyof typeof OVERVIEW_COLORS;
@@ -37,6 +38,7 @@ type OverviewProps = {
   icon: ReactNode;
   color: OverviewColor;
   loading?: boolean;
+  wrapSubtext?: boolean;
 };
 
 type DashboardProps = {
@@ -47,24 +49,26 @@ type DashboardProps = {
   label: ReactNode;
   loading?: boolean;
   href?: string;
+  compact?: boolean;
+  wrapLabel?: boolean;
 };
 
 export default function StatCard(props: OverviewProps | DashboardProps) {
   if ("color" in props) {
     const colors = OVERVIEW_COLORS[props.color];
     return (
-      <article className="flex h-full min-h-[130px] min-w-0 flex-col justify-between rounded-2xl border border-[var(--stat-border)] bg-surface p-3 shadow-sm">
-        <div className={`flex h-9 min-w-0 shrink-0 items-center gap-2.5 rounded-xl px-3 ${colors.pill}`}>
-          <span className={`flex shrink-0 [&>svg]:h-4 [&>svg]:w-4 ${colors.icon}`} aria-hidden="true">
+      <article className="flex h-full min-h-[112px] min-w-0 flex-col gap-2 rounded-2xl border border-hairline bg-surface p-3 shadow-sm">
+        <div className={`flex w-full min-w-0 items-center gap-2.5 rounded-full px-4 py-2 text-sm font-medium ${colors.pill}`}>
+          <span className="flex shrink-0 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">
             {props.icon}
           </span>
-          <h3 className={`truncate text-sm font-medium ${colors.title}`}>{props.title}</h3>
+          <h3 className="truncate">{props.title}</h3>
         </div>
-        <div className="mt-2 min-w-0">
+        <div className="mt-auto min-w-0">
           <SkeletonBoundary loading={!!props.loading} skeleton={<OverviewStatValueSkeleton />}>
             <>
-              <p className="break-words font-sans text-2xl font-semibold leading-none tracking-tight text-heading tabular-nums">{props.value}</p>
-              <p className="mt-1 line-clamp-2 min-h-[2rem] text-xs text-muted">{props.subtext ?? "\u00a0"}</p>
+              <p className="break-words font-sans text-2xl font-semibold leading-7 tracking-tight text-heading tabular-nums">{props.value}</p>
+              <p className={`mt-1 text-xs text-muted ${props.wrapSubtext ? "min-h-8 whitespace-normal break-words" : "min-h-4 truncate"}`}>{props.subtext ?? "\u00a0"}</p>
             </>
           </SkeletonBoundary>
         </div>
@@ -72,21 +76,21 @@ export default function StatCard(props: OverviewProps | DashboardProps) {
     );
   }
 
-  const { title, icon, tone, value, label, loading = false, href } = props;
+  const { title, icon, tone, value, label, loading = false, href, compact = false, wrapLabel = false } = props;
 
   const content = (
-    <div className="flex h-full min-w-0 flex-col rounded-2xl border border-hairline bg-surface p-4">
-      <div className={`flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium ${TONES[tone]}`}>
+    <div className={`flex h-full min-w-0 flex-col rounded-2xl border border-hairline bg-surface ${compact ? "p-3" : "p-4"}`}>
+      <div className={`flex shrink-0 items-center gap-2 rounded-lg text-sm font-medium ${compact ? "h-8 px-2" : "h-10 px-3"} ${TONES[tone]}`}>
         <span className="shrink-0" aria-hidden="true">
           {icon}
         </span>
         <span className="truncate">{title}</span>
       </div>
-      <div className="min-w-0 flex-1 pt-3">
+      <div className={`min-w-0 flex-1 ${compact ? "pt-2" : "pt-3"}`}>
         <SkeletonBoundary loading={loading} skeleton={<DashboardStatValueSkeleton />}>
           <>
-            <p className="truncate text-2xl font-bold tabular-nums font-numeric text-heading">{value}</p>
-            <p className="mt-1.5 truncate text-xs text-muted">{label}</p>
+            <p className={`truncate font-bold tabular-nums font-numeric text-heading ${compact ? "text-xl" : "text-2xl"}`}>{value}</p>
+            <p className={`${compact ? "mt-1" : "mt-1.5"} text-xs text-muted ${wrapLabel ? "whitespace-normal break-words" : "truncate"}`}>{label}</p>
           </>
         </SkeletonBoundary>
       </div>

@@ -28,5 +28,5 @@ export function CallDetailsSkeleton() {
 }
 
 export function DispatchStatsSkeleton() {
-  return <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-14 rounded-md" />)}</div>;
+  return <div aria-hidden="true" className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="min-h-[96px] rounded-2xl border border-hairline p-4" />)}</div>;
 }

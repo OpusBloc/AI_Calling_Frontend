@@ -179,6 +179,16 @@ export const getCampaigns = async (): Promise<Campaign[]> => {
 
 export const getCampaignIds = () => api<string[]>("/campaigns/ids");
 
+export interface LiveCallsAllocation {
+  allocation: number;
+  reserved: number;
+  remaining: number;
+  account_cap: number;
+  campaigns: Array<{ id: string; name: string; status: string; max_live_calls: number }>;
+}
+
+export const getLiveCallsAllocation = () => api<LiveCallsAllocation>("/campaigns/live-calls");
+
 export const getCampaign = (id: string) =>
   api<Campaign>(`/campaigns/${encodeURIComponent(id)}`);
 

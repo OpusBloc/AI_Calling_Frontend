@@ -236,6 +236,7 @@ export interface CampaignCallDetailAttempt {
   ended_at: string | null;
   duration_seconds: number;
   last_error: string | null;
+  failure_reason?: string | null;
   plivo: {
     status: string | null;
     cost_inr: number;
@@ -279,6 +280,9 @@ export interface CampaignCallDetail {
     caller_number: string | null;
     status: string;
     last_outcome: string | null;
+    failure_reason?: string | null;
+    classification?: string | null;
+    tag?: string | null;
     attempt_count: number;
     max_attempts: number;
     scheduled_at: string | null;
