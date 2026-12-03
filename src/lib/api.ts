@@ -1,6 +1,6 @@
 // src/lib/api.ts
 import { showErrorNotification } from "@/hooks/useNotification";
-import { clearToken, getToken, getUserIdFromToken } from "@/lib/auth";
+import { clearToken, getToken, getUserIdFromToken, isTokenExpired, onAuthChange } from "@/lib/auth";
 import type {
   Campaign,
   CampaignCreate,
@@ -67,6 +67,38 @@ export type UserFeatureAccess = {
 export const getMyFeatureAccess = () =>
   api<UserFeatureAccess>("/auth/me/features");
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * fetch() that retries GETs when the request never reached the server
+ * (ERR_NETWORK_CHANGED, wifi/VPN switch, brief offline). Writes are not retried
+ * because the server may already have applied them.
+ */
+async function fetchWithNetworkRetry(url: string, init: RequestInit, retryable: boolean): Promise<Response> {
+  const delays = retryable ? [500, 1500] : [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if (attempt >= delays.length) throw err;
+      await sleep(delays[attempt]);
+    }
+  }
+}
+
+// Several queries can 401 at once - clear the session and notify only once
+let sessionEnded = false;
+const endSession = () => {
+  if (sessionEnded) return;
+  sessionEnded = true;
+  clearToken();
+  showErrorNotification("Please sign in again.", { title: "Session expired" });
+};
+// Re-arm after the next sign-in
+onAuthChange(() => {
+  if (getToken()) sessionEnded = false;
+});
+
 /**
  * Call the backend with the saved JWT
  */
@@ -94,24 +126,34 @@ export async function api<T>(
     headers["Content-Type"] = "application/json";
   }
 
+  // Token already past its `exp` - don't send it, end the session once
+  if (token && isTokenExpired(token)) {
+    endSession();
+    throw new ApiError("Session expired", 401);
+  }
+
+  const init: RequestInit = {
+    method,
+    headers,
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+  };
+
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-    });
+    res = await fetchWithNetworkRetry(`${API_BASE}${path}`, init, method.toUpperCase() === "GET");
   } catch {
-    showErrorNotification("Couldn't reach the server. Check your connection and try again.", {
-      title: "Network error",
-    });
+    // Transient blips (ERR_NETWORK_CHANGED etc.) are retried first; only a persistent failure gets here
+    if (notifyError) {
+      showErrorNotification("Couldn't reach the server. Check your connection and try again.", {
+        title: "Network error",
+      });
+    }
     throw new ApiError("Couldn't reach the server.", 0);
   }
 
   // Session no longer valid - AuthGuard sends the user to login
   if (res.status === 401 && token) {
-    clearToken();
-    showErrorNotification("Please sign in again.", { title: "Session expired" });
+    endSession();
     throw new ApiError("Session expired", 401);
   }
 
