@@ -30,6 +30,8 @@ export interface AgentDraft {
   sttModel: string;
   ttsProvider: string;
   ttsModel: string;
+  pace: number | null;
+  plivoTtsSampleRate: number | null;
   silenceCheckSeconds: number | null;
   silencePrompt: string;
   silenceHangupSeconds: number | null;
@@ -80,6 +82,8 @@ export const emptyDraft = (): AgentDraft => ({
   sttModel: "",
   ttsProvider: "sarvam",
   ttsModel: "",
+  pace: null,
+  plivoTtsSampleRate: null,
   silenceCheckSeconds: null,
   silencePrompt: "",
   silenceHangupSeconds: null,
@@ -106,6 +110,13 @@ export const draftFromAgent = (agent: Agent): AgentDraft => ({
   sttModel: agent.stt_model ?? "",
   ttsProvider: agent.tts_provider ?? "sarvam",
   ttsModel: agent.tts_model ?? "",
+  pace: agent.pace ?? null,
+  plivoTtsSampleRate:
+    agent.plivo_tts_sample_rate ??
+    (agent.tts_provider?.trim().toLowerCase() === "plivo" &&
+    agent.tts_model?.trim().toLowerCase() === "koyal-v1"
+      ? 8000
+      : null),
   silenceCheckSeconds: agent.silence_check_seconds ?? null,
   silencePrompt: agent.silence_prompt ?? "",
   silenceHangupSeconds: agent.silence_hangup_seconds ?? null,
@@ -143,6 +154,13 @@ export const loadDraft = (agentId: string | null): AgentDraft | null => {
       sttModel: parsed.sttModel ?? "",
       ttsProvider: parsed.ttsProvider || "sarvam",
       ttsModel: parsed.ttsModel ?? "",
+      pace: parsed.pace ?? null,
+      plivoTtsSampleRate:
+        parsed.plivoTtsSampleRate ??
+        (parsed.ttsProvider?.trim().toLowerCase() === "plivo" &&
+        parsed.ttsModel?.trim().toLowerCase() === "koyal-v1"
+          ? 8000
+          : null),
       silenceCheckSeconds: parsed.silenceCheckSeconds ?? null,
       silencePrompt: parsed.silencePrompt ?? "",
       silenceHangupSeconds: parsed.silenceHangupSeconds ?? null,
@@ -241,6 +259,14 @@ export function toCreateForm(draft: AgentDraft): FormData {
   if (draft.sttModel) form.append("stt_model", draft.sttModel);
   if (draft.ttsProvider) form.append("tts_provider", draft.ttsProvider);
   if (draft.ttsModel) form.append("tts_model", draft.ttsModel);
+  if (draft.pace !== null) form.append("pace", String(draft.pace));
+  if (
+    draft.ttsProvider.trim().toLowerCase() === "plivo" &&
+    draft.ttsModel.trim().toLowerCase() === "koyal-v1" &&
+    draft.plivoTtsSampleRate !== null
+  ) {
+    form.append("plivo_tts_sample_rate", String(draft.plivoTtsSampleRate));
+  }
 
   if (
     draft.silenceCheckSeconds !== null &&
@@ -327,13 +353,32 @@ export function toUpdateForm(draft: AgentDraft, agent: Agent): FormData | null {
   }
   const ttsProviderChanged = draft.ttsProvider !== (agent.tts_provider ?? "");
   const ttsModelChanged = draft.ttsModel !== (agent.tts_model ?? "");
+  const usesPlivoTts =
+    draft.ttsProvider.trim().toLowerCase() === "plivo" &&
+    draft.ttsModel.trim().toLowerCase() === "koyal-v1";
+  const plivoSampleRateChanged =
+    usesPlivoTts &&
+    draft.plivoTtsSampleRate !== (agent.plivo_tts_sample_rate ?? null);
   if (
     ttsProviderChanged ||
     ttsModelChanged ||
-    (voiceChanged && draft.ttsProvider.trim().toLowerCase() === "plivo")
+    (voiceChanged && draft.ttsProvider.trim().toLowerCase() === "plivo") ||
+    plivoSampleRateChanged
   ) {
     form.append("tts_provider", draft.ttsProvider);
     form.append("tts_model", draft.ttsModel);
+  }
+  if (plivoSampleRateChanged && !voiceChanged) {
+    form.append("voice", draft.voice);
+  }
+  if (
+    plivoSampleRateChanged &&
+    draft.plivoTtsSampleRate !== null
+  ) {
+    form.append("plivo_tts_sample_rate", String(draft.plivoTtsSampleRate));
+  }
+  if (draft.pace !== (agent.pace ?? null) && draft.pace !== null) {
+    form.append("pace", String(draft.pace));
   }
 
   if (draft.silenceCheckSeconds !== (agent.silence_check_seconds ?? null)) {

@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowRight, Bot, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, IndianRupee, Phone, PhoneCall, PhoneForwarded, Sigma } from "lucide-react";
+import { ArrowRight, Bot, CheckCircle2, Circle, Clock, IndianRupee, Phone, PhoneCall, PhoneForwarded, Sigma } from "lucide-react";
 import type { CostTrendPoint } from "@/components/CostSplit";
 import CostSplit from "@/components/CostSplit";
 import { getCallCostSummary } from "@/lib/api";
 import type { CallCostSummary } from "@/types/types";
 import CampaignsStatCard from "@/features/dashboard/components/CampaignsStatCard";
 import StatCard from "@/features/dashboard/components/StatCard";
-import { useAgents, useCampaigns, usePlivoNumbers, usePlivoPools, useRepresentatives } from "@/hooks/hooks";
+import { useAgents, useCampaigns, useLiveCallsAllocation, usePlivoNumbers, usePlivoPools, useRepresentatives } from "@/hooks/hooks";
 import { formatWindow } from "@/features/campaigns/components/CampaignsTab";
 import {
   Card,
@@ -19,6 +19,7 @@ import {
   LinkRow,
   StatusBadge,
   Table,
+  TablePagination,
   usePagination,
   formatDate,
   formatDuration,
@@ -60,19 +61,21 @@ function costTrendFromSummary(summary?: CallCostSummary): CostTrendPoint[] {
 }
 
 function DashboardPageContent() {
+  const queryClient = useQueryClient();
   const campaigns = useCampaigns();
+  const liveCallsAllocation = useLiveCallsAllocation();
   const agents = useAgents();
   const representatives = useRepresentatives();
   const plivoNumbers = usePlivoNumbers();
   const plivoPools = usePlivoPools();
   const [days, setDays] = useState<number>(30);
 
-  const count = (q: { isLoading: boolean; data?: unknown[] }) => (q.isLoading || !q.data ? "-" : q.data.length);
+  const count = (q: { data?: unknown[] }) => q.data?.length ?? 0;
   const running = campaigns.data?.filter((c) => c.status === "running").length ?? 0;
   const scheduled = campaigns.data?.filter((c) => c.status === "scheduled").length ?? 0;
   const activeReps = representatives.data?.filter((r) => r.active).length ?? 0;
   const recent = [...(campaigns.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const recentPagination = usePagination(recent, 6);
+  const recentPagination = usePagination(recent, 10);
 
   const steps = [
     { done: !!agents.data?.length, label: "Create a calling agent", href: "/calling-agent/agents/new" },
@@ -91,15 +94,43 @@ function DashboardPageContent() {
         <h2 id="analytics-heading" className="mb-3 text-lg font-semibold text-heading">
         Analytics
       </h2>
-        <div className="grid w-full grid-cols-2 items-stretch gap-4 overflow-visible lg:grid-cols-4">
-          <CampaignsStatCard running={running} scheduled={scheduled} total={campaigns.data?.length} />
+        <div className="grid w-full grid-cols-2 items-stretch gap-3 overflow-visible sm:grid-cols-3 xl:grid-cols-6 lg:gap-4">
+          <CampaignsStatCard running={running} scheduled={scheduled} total={campaigns.data?.length} loading={campaigns.isLoading || campaigns.data === undefined} error={campaigns.isError} onRetry={() => void campaigns.refetch()} />
+          <StatCard
+            title="Account cap"
+            icon={<PhoneForwarded size={22} />}
+            value={liveCallsAllocation.data?.account_cap ?? "-"}
+            subtext="Maximum live call slots"
+            color="purple"
+            loading={liveCallsAllocation.isLoading || liveCallsAllocation.data === undefined}
+            error={liveCallsAllocation.isError}
+            onRetry={() => void liveCallsAllocation.refetch()}
+            compact
+          />
+          <StatCard
+            title="Reserved"
+            icon={<PhoneCall size={22} />}
+            value={liveCallsAllocation.data?.reserved ?? "-"}
+            subtext={liveCallsAllocation.data
+              ? `Allocation ${liveCallsAllocation.data.allocation} · Remaining ${Math.max(0, liveCallsAllocation.data.remaining)}`
+              : "Live call slots currently reserved"}
+            color="orange"
+            loading={liveCallsAllocation.isLoading || liveCallsAllocation.data === undefined}
+            error={liveCallsAllocation.isError}
+            onRetry={() => void liveCallsAllocation.refetch()}
+            compact
+            wrapSubtext
+          />
           <StatCard
             title="Agents"
             icon={<Bot size={22} />}
             tone="blue"
             value={count(agents)}
             label="agents"
-            loading={false}
+            loading={agents.isLoading || agents.data === undefined}
+            error={agents.isError}
+            onRetry={() => void agents.refetch()}
+            compact
             href="/?tab=calling-agent&callingTab=agents"
           />
           <StatCard
@@ -108,7 +139,10 @@ function DashboardPageContent() {
             tone="green"
             value={count(representatives)}
             label={`${activeReps} active`}
-            loading={false}
+            loading={representatives.isLoading || representatives.data === undefined}
+            error={representatives.isError}
+            onRetry={() => void representatives.refetch()}
+            compact
             href="/?tab=calling-agent&callingTab=representatives"
           />
           <StatCard
@@ -117,7 +151,10 @@ function DashboardPageContent() {
             tone="purple"
             value={count(plivoNumbers)}
             label={`${plivoPools.data?.length ?? 0} pools`}
-            loading={false}
+            loading={plivoNumbers.isLoading || plivoNumbers.data === undefined || plivoPools.isLoading || plivoPools.data === undefined}
+            error={plivoNumbers.isError || plivoPools.isError}
+            onRetry={() => { void plivoNumbers.refetch(); void plivoPools.refetch(); }}
+            compact
             href="/number-pool"
           />
         </div>
@@ -153,46 +190,39 @@ function DashboardPageContent() {
                 bare
                 head={RECENT_HEAD}
                 columns={DASHBOARD_CAMPAIGN_COLUMNS}
+                headClassNames={["", "", "hidden xl:table-cell", ""]}
+                columnClassNames={["", "", "hidden xl:table-column", ""]}
                 label="Recent campaigns"
                 loading={campaigns.isFetching}
                 mobileChevronLast
                 skeleton={<TableSkeleton columns={DASHBOARD_CAMPAIGN_COLUMNS} rows={4} />}
+                className="recent-campaigns-table"
               >
                 {recentPagination.pageItems.map((c) => (
-                  <LinkRow key={c.id} href={`/campaigns/${c.id}`}>
-                    <td className="px-4 py-3 font-medium text-heading">{c.name}</td>
-                    <td className="px-4 py-3">
+                  <LinkRow key={c.id} href={`/campaigns/${c.id}`} onNavigate={() => queryClient.setQueryData(["campaigns", c.id], c)}>
+                    <td className="max-w-xs truncate whitespace-nowrap px-4 py-3 font-medium text-heading">{c.name}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
                       <StatusBadge status={c.status} />
                     </td>
-                    <td className="tnum whitespace-nowrap px-4 py-3 text-body">{formatWindow(c.window_start, c.window_end)}</td>
+                    <td className="tnum hidden whitespace-nowrap px-4 py-3 text-body xl:table-cell">{formatWindow(c.window_start, c.window_end)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted">{formatDate(c.updated_at)}</td>
                   </LinkRow>
                 ))}
               </Table>
-              {recent.length > 6 && (
-                <div className="flex items-center justify-end gap-3 px-4 pb-4 pt-3 text-sm text-muted">
-                  <button
-                    type="button"
-                    onClick={() => recentPagination.setPage(recentPagination.page - 1)}
-                    disabled={recentPagination.page === 1}
-                    className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ChevronLeft size={16} aria-hidden /> Previous
-                  </button>
-                  <span aria-live="polite">Page {recentPagination.page} of {recentPagination.pageCount}</span>
-                  <button
-                    type="button"
-                    onClick={() => recentPagination.setPage(recentPagination.page + 1)}
-                    disabled={recentPagination.page === recentPagination.pageCount}
-                    className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Next <ChevronRight size={16} aria-hidden />
-                  </button>
-                </div>
-              )}
             </>
           )}
         </Card>
+        {(recent.length > 0 || (campaigns.isSuccess && !campaigns.isFetching)) && (
+          <TablePagination
+            total={recentPagination.total}
+            page={recentPagination.page}
+            pageSize={recentPagination.pageSize}
+            onPageChange={recentPagination.setPage}
+            onPageSizeChange={recentPagination.setPageSize}
+            bordered={false}
+            className="px-0 py-0"
+          />
+        )}
 
         {loaded && !setupDone && (
           <Card title="Get set up" description={`${steps.filter((s) => s.done).length} of ${steps.length} done`}>
@@ -219,43 +249,6 @@ function DashboardPageContent() {
 
 export default DashboardPageContent;
 
-/*------------------------------- CostStatCard UI ---------------------------------------*/
-const TONES = {
-  green:  "bg-emerald-100 text-emerald-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  amber:  "bg-amber-100 text-amber-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  pink:   "bg-pink-100 text-pink-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  purple: "bg-purple-100 text-purple-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  blue:   "bg-sky-100 text-sky-900 dark:bg-primary-soft dark:text-primary-soft-text",
-} as const;
-
-function CostStatCard({
-  label,
-  value,
-  hint,
-  icon,
-  tone,
-}: {
-  label: string;
-  value: React.ReactNode;
-  hint?: React.ReactNode;
-  icon: React.ReactNode;
-  tone: keyof typeof TONES;
-}) {
-  return (
-    <div className="flex h-full flex-col rounded-2xl border border-hairline bg-surface p-4">
-      <div className={clsx("flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium", TONES[tone])}>
-        <span className="shrink-0" aria-hidden>{icon}</span>
-        <span className="truncate">{label}</span>
-      </div>
-      <div className="flex-1 pt-3">
-        <div className="truncate text-2xl font-bold tabular-nums font-numeric text-heading">{value}</div>
-        <p className="mt-1.5 text-xs text-muted">{hint}</p>
-      </div>
-    </div>
-  );
-}
-
-
 /* --------------------------------- Costs ---------------------------------- */
 
 function CostSection({ days, setDays }: { days: number; setDays: (d: number) => void }) {
@@ -267,6 +260,7 @@ function CostSection({ days, setDays }: { days: number; setDays: (d: number) => 
 
   const s = summary.data;
   const trend = costTrendFromSummary(s);
+  const costsLoading = summary.isFetching;
   const v = (n: React.ReactNode) => (summary.isLoading || !s ? "-" : n);
   const callDays = days > 0 ? days : s?.by_day?.length || 1; // "All time" uses the number of days with data
 
@@ -281,71 +275,72 @@ function CostSection({ days, setDays }: { days: number; setDays: (d: number) => 
 <SegmentedTabs ariaLabel="Period" variant="segmented" activeId={String(days)} onChange={(id) => setDays(Number(id))} items={PERIODS.map((p) => ({ id: String(p.days), label: p.label }))} />
       </div>
 
-      {summary.isError ? (
-        <ErrorState title="Couldn't load call costs" message={(summary.error as Error).message} onRetry={() => summary.refetch()} />
-      ) : (
-        <>
-          <div className="grid min-w-0 grid-cols-2 items-stretch gap-4 sm:grid-cols-3 lg:grid-cols-5 [&>div]:min-w-0 [&>div>a]:h-full [&>div>a]:min-w-0 [&>div>a:hover]:shadow-md [&>div>div]:h-full [&>div>div:hover]:shadow-md [&>div:last-child]:col-span-2 sm:[&>div:last-child]:col-span-1">
+      <>
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-stretch gap-3 lg:gap-4 [&>div]:min-w-0 [&>div>a]:h-full [&>div>a]:min-w-0 [&>div>a:hover]:shadow-md [&>div>div]:h-full [&>div>div:hover]:shadow-md">
 <div className="min-w-0">
-  <CostStatCard
+  <StatCard
     tone="green"
-    label="Total AI cost"
+    compact loading={costsLoading} error={summary.isError} onRetry={() => void summary.refetch()}
+    title="Total AI cost"
     icon={<IndianRupee size={20} />}
     value={v(s?.total_cost === undefined ? "-" : `₹${formatMoney(s.total_cost)}`)}
-    hint={s ? `₹${formatMoney(s.average_per_call.total_cost, 2)} per call on average` : undefined}
+    label={s ? `₹${formatMoney(s.average_per_call.total_cost, 2)} per call on average` : undefined}
   />
 </div>
 <div className="min-w-0">
-  <CostStatCard
+  <StatCard
     tone="amber"
-    label="Plivo cost"
+    compact loading={costsLoading} error={summary.isError} onRetry={() => void summary.refetch()}
+    title="Plivo cost"
     icon={<Phone size={20} />}
     value={v(s?.plivo_cost_inr === undefined ? "-" : `₹${formatMoney(s.plivo_cost_inr)}`)}
-    hint={s?.plivo_billed_attempts !== undefined ? `${s.plivo_billed_attempts.toLocaleString()} billed attempts` : undefined}
+    label={s?.plivo_billed_attempts !== undefined ? `${s.plivo_billed_attempts.toLocaleString()} billed attempts` : undefined}
   />
 </div>
 <div className="min-w-0">
-  <CostStatCard
+  <StatCard
     tone="pink"
-    label="Total calls"
+    compact loading={costsLoading} error={summary.isError} onRetry={() => void summary.refetch()}
+    title="Total calls"
     icon={<PhoneCall size={20} />}
     value={v((s?.calls_by_type?.total ?? s?.calls)?.toLocaleString())}
-    hint={s?.calls_by_type ? (
+    label={s?.calls_by_type ? (
       <span className="block whitespace-nowrap">{s.calls_by_type.campaign.toLocaleString()} campaign · {s.calls_by_type.test.toLocaleString()} test</span>
     ) : s ? `${Math.round(s.calls / callDays).toLocaleString()} calls per day on average` : undefined}
   />
 </div>
 <div className="min-w-0">
-  <CostStatCard
+  <StatCard
     tone="purple"
-    label="Talk time"
+    compact loading={costsLoading} error={summary.isError} onRetry={() => void summary.refetch()}
+    title="Talk time"
     icon={<Clock size={20} />}
     value={v(formatDuration(s?.seconds))}
-    hint={s ? `${formatDuration(s.average_per_call.seconds)} per call on average` : undefined}
+    label={s ? `${formatDuration(s.average_per_call.seconds)} per call on average` : undefined}
   />
 </div>
 <div className="min-w-0">
-  <CostStatCard
+  <StatCard
     tone="blue"
-    label="Tokens used"
+    compact loading={costsLoading} error={summary.isError} onRetry={() => void summary.refetch()}
+    title="Tokens used"
     icon={<Sigma size={20} />}
     value={v(((s?.prompt_tokens ?? 0) + (s?.completion_tokens ?? 0)).toLocaleString())}
-    hint={s ? `${(s.tts_chars ?? 0).toLocaleString()} characters spoken` : undefined}
+    label={s ? `${(s.tts_chars ?? 0).toLocaleString()} characters spoken` : undefined}
   />
 </div>
           </div>
 
-          <CostSplit
+          {!summary.isError && <CostSplit
             loading={summary.isFetching}
             summaryData={s}
             totalLabel="Total Campaigns cost"
             trend={trend}
             trendLoading={summary.isFetching}
             stackUntil2xl
-          />
+          />}
           <p className="text-xs text-muted">Per-call costs are on each campaign&apos;s Costs tab.</p>
         </>
-      )}
 
     </section>
   );

@@ -151,7 +151,7 @@ export default function AgentReview({
         </p>
       )}
 
-      <dl className="divide-y divide-hairline rounded-md border border-hairline">
+      <dl className="divide-y divide-hairline rounded-md border border-hairline bg-white dark:bg-surface">
         {rows.map((row) => (
           <div
             key={row.label}

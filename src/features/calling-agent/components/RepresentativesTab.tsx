@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, PhoneForwarded, Plus } from "lucide-react";
+import { ArrowLeft, Pencil, PhoneForwarded, Plus } from "lucide-react";
 
 import { showSuccessNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { DeleteIconButton } from "@/components/ui/ActionIconButtons";
 import {
@@ -18,9 +19,9 @@ import {
   Badge,
   Button,
   EmptyState,
-  ErrorBanner,
   ErrorState,
   IconButton,
+  Pagination,
   SearchInput,
   Table,
   TableMessage,
@@ -45,7 +46,6 @@ export default function RepresentativesTab() {
   const showLoadingSkeleton = useSkeletonVisibility(loading && !data);
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   const reps = data ?? [];
@@ -54,17 +54,16 @@ export default function RepresentativesTab() {
     ? reps.filter((rep) => [rep.name, rep.phone_e164, rep.active ? "active" : "inactive", formatDate(rep.updated_at)]
         .some((value) => value.toLowerCase().includes(query)))
     : reps;
-  const pagination = usePagination(filteredReps, 6);
+  const pagination = usePagination(filteredReps, 10);
 
   const run = async (id: string, action: () => Promise<unknown>, success: [title: string, message: string]) => {
     setBusyId(id);
-    setActionError(null);
     try {
       await action();
       showSuccessNotification(success[1], { title: success[0] });
       await reload();
     } catch (err) {
-      setActionError(errorMessage(err));
+      showError(err, "Couldn't update the transfer agent. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -117,13 +116,7 @@ export default function RepresentativesTab() {
       </div>
 
       <div className="space-y-3">
-        <ErrorBanner
-          message={
-            error === "Not Found"
-              ? "The backend doesn't have the call transfer API yet. Pull the latest backend code and restart it."
-              : (error ?? actionError)
-          }
-        />
+
 
         {(loading && !data) || showLoadingSkeleton ? (
           <Table head={REPRESENTATIVE_COLUMNS.map((column) => column.label)} columns={REPRESENTATIVE_COLUMNS} loading skeleton={<TableSkeleton columns={REPRESENTATIVE_COLUMNS} />}>
@@ -180,27 +173,7 @@ export default function RepresentativesTab() {
               ))}
             </Table>
             </div>
-            {filteredReps.length > 6 && (
-              <div className="flex items-center justify-between gap-3 text-sm text-muted">
-                <button
-                  type="button"
-                  onClick={() => pagination.setPage(pagination.page - 1)}
-                  disabled={pagination.page === 1}
-                  className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronLeft size={16} aria-hidden /> Previous
-                </button>
-                <span aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
-                <button
-                  type="button"
-                  onClick={() => pagination.setPage(pagination.page + 1)}
-                  disabled={pagination.page === pagination.pageCount}
-                  className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Next <ChevronRight size={16} aria-hidden />
-                </button>
-              </div>
-            )}
+            <Pagination {...pagination} noun="transfer agents" />
           </>
         ) : null}
       </div>

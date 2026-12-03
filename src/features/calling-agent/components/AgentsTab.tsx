@@ -8,13 +8,13 @@ import { ArrowLeft, Bot, ChevronLeft, ChevronRight, PenLine, Plus } from "lucide
 import { loadDraft } from "@/lib/agentDraft";
 import { Agent, deleteAgent, listAgents, listVoiceCatalog } from "@/lib/callingAgentApi";
 import { showSuccessNotification } from "@/hooks/useNotification";
+import { showError } from "@/lib/toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { DeleteIconButton } from "@/components/ui/ActionIconButtons";
 import {
   Badge,
   Button,
   EmptyState,
-  ErrorBanner,
   ErrorState,
   LinkRow,
   SearchInput,
@@ -37,7 +37,6 @@ export default function AgentsTab() {
   const reload = () => agentsQuery.refetch();
   const { data: voiceCatalog } = useQuery({ queryKey: voiceCatalogKey, queryFn: listVoiceCatalog, retry: false });
   const showLoadingSkeleton = useSkeletonVisibility(loading && !data);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [newDraft] = useState(() => loadDraft(null));
 
@@ -52,7 +51,7 @@ export default function AgentsTab() {
           .some((value) => value?.toLowerCase().includes(query));
       })
     : agents;
-  const pagination = usePagination(filteredAgents, 6);
+  const pagination = usePagination(filteredAgents, 10);
   const newAgentLabel = newDraft ? "Continue draft" : "New agent";
 
   const handleDelete = async (agent: Agent) => {
@@ -62,13 +61,12 @@ export default function AgentsTab() {
       confirmLabel: "Delete",
     });
     if (!ok) return;
-    setActionError(null);
     try {
       await deleteAgent(agent.id);
       showSuccessNotification(`"${agent.name}" was deleted.`, { title: "Agent deleted" });
       await reload();
     } catch (err) {
-      setActionError(errorMessage(err));
+      showError(err, "Couldn't delete the agent. Please try again.");
     }
   };
 
@@ -112,7 +110,6 @@ const newButton = (
       </div>
 
       <div className="space-y-3">
-        <ErrorBanner message={actionError} />
 
         {error && !data ? (
           <ErrorState message={error} onRetry={reload} />
@@ -160,27 +157,46 @@ const newButton = (
                 })}
               </Table>
             </div>
-            {filteredAgents.length > 6 && (
-              <div className="flex items-center justify-between gap-3 text-sm text-muted">
-                <button
-                  type="button"
-                  onClick={() => pagination.setPage(pagination.page - 1)}
-                  disabled={pagination.page === 1}
-                  className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronLeft size={16} aria-hidden /> Previous
-                </button>
-                <span aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
-                <button
-                  type="button"
-                  onClick={() => pagination.setPage(pagination.page + 1)}
-                  disabled={pagination.page === pagination.pageCount}
-                  className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Next <ChevronRight size={16} aria-hidden />
-                </button>
+            {
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+                <div className="flex items-center gap-3">
+                  <span aria-live="polite">
+                    Showing {pagination.total === 0 ? 0 : pagination.start + 1}-{Math.min(pagination.start + pagination.pageSize, pagination.total)} of {pagination.total}
+                  </span>
+                  <label className="flex items-center gap-2">
+                    <span>Rows</span>
+                    <select
+                      value={pagination.pageSize}
+                      onChange={(event) => pagination.setPageSize(Number(event.target.value))}
+                      className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
+                    >
+                      {[10].map((size) => <option key={size} value={size}>{size}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {pagination.total > pagination.pageSize && (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => pagination.setPage(pagination.page - 1)}
+                      disabled={pagination.page === 1}
+                      className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft size={16} aria-hidden /> Previous
+                    </button>
+                    <span aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
+                    <button
+                      type="button"
+                      onClick={() => pagination.setPage(pagination.page + 1)}
+                      disabled={pagination.page === pagination.pageCount}
+                      className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next <ChevronRight size={16} aria-hidden />
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
+            }
           </>
         )}
       </div>

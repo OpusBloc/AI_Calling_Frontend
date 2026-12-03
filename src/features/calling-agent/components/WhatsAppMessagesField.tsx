@@ -7,6 +7,7 @@ import { Check, ChevronDown, Plus, Search, X } from "lucide-react";
 
 import { useWhatsAppMessages } from "@/hooks/hooks";
 import { SkeletonBoundary, TemplateOptionsSkeleton } from "@/components/skeletons";
+import Portal from "@/components/ui/Portal";
 
 interface WhatsAppMessagesFieldProps {
   value: string[];
@@ -22,15 +23,35 @@ export default function WhatsAppMessagesField({ value, onChange }: WhatsAppMessa
   const [inputVal, setInputVal] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
 
   // Close the dropdown on outside click
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = rootRef.current?.querySelector<HTMLElement>(".relative > .flex")?.getBoundingClientRect();
+      if (rect) setAnchor({ left: rect.left, top: rect.bottom + 4, width: rect.width });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
+    };
   }, [open]);
 
   const toggle = (id: string) =>
@@ -115,8 +136,9 @@ export default function WhatsAppMessagesField({ value, onChange }: WhatsAppMessa
           </button>
         </div>
 
-        {open && (
-          <div className="animate-fade-in absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-md border border-hairline-strong bg-surface p-1 shadow-md">
+        {open && anchor && (
+          <Portal>
+          <div ref={menuRef} style={{ position: "fixed", left: anchor.left, top: anchor.top, width: anchor.width }} className="animate-fade-in fixed z-[70] max-h-56 overflow-y-auto rounded-md border border-hairline-strong bg-surface p-1 shadow-md">
             <SkeletonBoundary loading={isLoading} skeleton={<TemplateOptionsSkeleton />}>
             {isError ? (
               <div className="flex items-center justify-between px-3 py-2 text-xs text-loss">
@@ -157,6 +179,7 @@ export default function WhatsAppMessagesField({ value, onChange }: WhatsAppMessa
             )}
             </SkeletonBoundary>
           </div>
+          </Portal>
         )}
       </div>
 

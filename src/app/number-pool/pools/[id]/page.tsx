@@ -18,8 +18,6 @@ import {
 import { PoolDetailSkeleton, PoolNumberCountSkeleton, SkeletonBoundary, useSkeletonVisibility } from "@/components/skeletons";
 import { useState } from "react";
 
-const NUMBER_PAGE_SIZE = 6;
-
 function CallCountSortHeader({
   order,
   onClick,
@@ -52,6 +50,7 @@ export default function PlivoPoolPage() {
   const campaigns = useCampaigns();
   const [callCountOrder, setCallCountOrder] = useState<"normal" | "desc" | "asc">("normal");
   const [numberPage, setNumberPage] = useState(1);
+  const [numberPageSize, setNumberPageSize] = useState(10);
   const showPoolSkeleton = useSkeletonVisibility(poolQuery.isLoading);
   const backButton = (
     <button
@@ -59,7 +58,7 @@ export default function PlivoPoolPage() {
       aria-label="Back to Plivo pools"
       title="Back to Plivo pools"
       onClick={() => router.push("/number-pool")}
-      className="btn-blue-filled mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <ArrowLeft size={18} aria-hidden="true" />
     </button>
@@ -99,9 +98,9 @@ export default function PlivoPoolPage() {
     const difference = (callCounts.get(a) ?? 0) - (callCounts.get(b) ?? 0);
     return callCountOrder === "desc" ? -difference : difference;
   });
-  const numberPageCount = Math.max(1, Math.ceil(orderedPhones.length / NUMBER_PAGE_SIZE));
+  const numberPageCount = Math.max(1, Math.ceil(orderedPhones.length / numberPageSize));
   const currentNumberPage = Math.min(numberPage, numberPageCount);
-  const visiblePhones = orderedPhones.slice((currentNumberPage - 1) * NUMBER_PAGE_SIZE, currentNumberPage * NUMBER_PAGE_SIZE);
+  const visiblePhones = orderedPhones.slice((currentNumberPage - 1) * numberPageSize, currentNumberPage * numberPageSize);
   const mobilePhoneItems = visiblePhones.map((phone) => {
     const number = details.get(phone);
     const location = number?.region && number.country && !number.region.toLowerCase().includes(number.country.toLowerCase())
@@ -239,26 +238,25 @@ export default function PlivoPoolPage() {
               );
             })}
           </Table>
-          {orderedPhones.length > NUMBER_PAGE_SIZE && (
-            <nav aria-label="Pool numbers pagination" className="flex items-center justify-center gap-3 border-t border-hairline px-4 py-3 text-sm">
-              <button
-                type="button"
-                onClick={() => setNumberPage((page) => Math.max(1, page - 1))}
-                disabled={currentNumberPage <= 1}
-                className="btn-blue-filled inline-flex min-h-[40px] min-w-[96px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="whitespace-nowrap font-medium text-heading" aria-live="polite">Page {currentNumberPage} of {numberPageCount}</span>
-              <button
-                type="button"
-                onClick={() => setNumberPage((page) => Math.min(numberPageCount, page + 1))}
-                disabled={currentNumberPage >= numberPageCount}
-                className="btn-blue-filled inline-flex min-h-[40px] min-w-[96px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next
-              </button>
-            </nav>
+          {orderedPhones.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-4 py-3 text-sm text-muted">
+              <div className="flex flex-wrap items-center gap-3">
+                <span aria-live="polite">Showing {(currentNumberPage - 1) * numberPageSize + 1}-{Math.min(currentNumberPage * numberPageSize, orderedPhones.length)} of {orderedPhones.length} numbers</span>
+                <label className="flex items-center gap-2">
+                  <span>Rows</span>
+                  <select value={numberPageSize} onChange={(event) => { setNumberPageSize(Number(event.target.value)); setNumberPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
+                    {[10].map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+              </div>
+              {orderedPhones.length > numberPageSize && (
+                <nav aria-label="Pool numbers pagination" className="flex items-center gap-3">
+                  <button type="button" onClick={() => setNumberPage((page) => Math.max(1, page - 1))} disabled={currentNumberPage <= 1} className="btn-blue-filled inline-flex min-h-[40px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
+                  <span className="whitespace-nowrap font-medium text-heading" aria-live="polite">Page {currentNumberPage} of {numberPageCount}</span>
+                  <button type="button" onClick={() => setNumberPage((page) => Math.min(numberPageCount, page + 1))} disabled={currentNumberPage >= numberPageCount} className="btn-blue-filled inline-flex min-h-[40px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+                </nav>
+              )}
+            </div>
           )}
           </>
         )}

@@ -6,7 +6,8 @@ import { FileText, PenLine, Upload } from "lucide-react";
 
 import { isPartFilled, readTextFile, UPLOAD_EXTENSIONS, type PartDraft } from "@/lib/agentDraft";
 import type { AgentPart } from "@/lib/callingAgentApi";
-import { Button, ErrorBanner, TextArea, errorMessage } from "@/components/ui";
+import { Button, TextArea } from "@/components/ui";
+import { showError } from "@/lib/toast";
 import { PART_META } from "./agentEditorConstants";
 /* ------------------------------- Part editor ------------------------------ */
 
@@ -23,7 +24,6 @@ export default function AgentPartEditor({
 }) {
   const meta = PART_META[part];
   const inputRef = useRef<HTMLInputElement>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const mode = value.source;
@@ -31,7 +31,6 @@ export default function AgentPartEditor({
 
   const switchMode = async (next: "text" | "file") => {
     if (next === mode) return;
-    setFileError(null);
     if (next === "text") {
       // Keep a loaded file's contents so it can be edited as text
       onChange({ source: "text", text: value.text });
@@ -43,12 +42,11 @@ export default function AgentPartEditor({
 
   const handleFile = async (file?: File) => {
     if (!file) return;
-    setFileError(null);
     try {
       const text = await readTextFile(file);
       onChange({ source: "file", text, fileName: file.name });
     } catch (err) {
-      setFileError(errorMessage(err));
+      showError(err, "Couldn't read the prompt file. Please choose another file.");
     }
   };
 
@@ -173,7 +171,6 @@ export default function AgentPartEditor({
         }}
       />
 
-      <ErrorBanner message={fileError} />
 
       {savedText !== null && savedText && !isPartFilled(value) && (
         <p className="text-xs text-warn">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { Check, ChevronDown } from "lucide-react";
 import clsx from "clsx";
 import { Select } from "@/components/ui/controls";
+import Portal from "@/components/ui/Portal";
 
 export type SelectMenuOption = { value: string; label: string };
 
@@ -30,7 +31,9 @@ export default function SelectMenu({
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [anchor, setAnchor] = useState<{ left: number; top: number; bottom: number; width: number; viewportHeight: number } | null>(null);
   const menuOptions = placeholder && !options.some((option) => option.value === "")
     ? [{ value: "", label: placeholder }, ...options]
     : options;
@@ -39,7 +42,7 @@ export default function SelectMenu({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node) && !menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -52,6 +55,25 @@ export default function SelectMenu({
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setAnchor({ left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, viewportHeight: window.innerHeight });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
     };
   }, [open]);
 
@@ -127,12 +149,15 @@ export default function SelectMenu({
           <span className="truncate">{selected?.label ?? placeholder ?? "Select an option"}</span>
           <ChevronDown size={18} aria-hidden="true" className={clsx("shrink-0 transition-transform", open && "rotate-180")} />
         </button>
-        {open && (
+        {open && anchor && (
+          <Portal>
           <div
+            ref={menuRef}
             role="listbox"
             aria-label={label}
             onKeyDown={handleListKeyDown}
-            className={clsx("absolute left-0 right-0 z-30 max-h-60 overflow-y-auto rounded-lg border border-hairline bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900", openUpward ? "bottom-full mb-1" : "mt-1")}
+            style={{ position: "fixed", left: anchor.left, width: anchor.width, ...(openUpward ? { bottom: anchor.viewportHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }) }}
+            className="fixed z-[70] max-h-60 overflow-y-auto rounded-lg border border-hairline bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
           >
             {menuOptions.map((option, index) => (
               <button
@@ -154,6 +179,7 @@ export default function SelectMenu({
               </button>
             ))}
           </div>
+          </Portal>
         )}
       </div>
       {showNativeSelect && nativeSelect}

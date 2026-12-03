@@ -31,9 +31,9 @@ export function Providers({ children }: { children: ReactNode }) {
       <ConfirmHost />
       <Toaster
         position="top-right"
-        // Above the drawer (z-50) and its backdrop so errors raised from inside it stay visible
-        containerStyle={{ top: 72, zIndex: 10100 }}
-        toastOptions={{ duration: 3000, style: { background: "transparent", boxShadow: "none" } }}
+        gutter={8}
+        containerStyle={{ top: 16, right: 16, zIndex: 80, maxWidth: "calc(100vw - 2rem)" }}
+        toastOptions={{ duration: 4000, style: { background: "transparent", boxShadow: "none", maxWidth: 360 } }}
       />
     </ClientOnly>
   );

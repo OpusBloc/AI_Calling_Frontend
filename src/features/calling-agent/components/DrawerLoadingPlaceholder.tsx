@@ -1,7 +1,10 @@
 import { Skeleton } from "@/components/skeletons/skeleton";
 
+import Portal from "@/components/ui/Portal";
+
 export default function DrawerLoadingPlaceholder() {
   return (
+    <Portal>
     <div aria-hidden="true" className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-[var(--modal-backdrop)] backdrop-blur-[2px]" />
       <aside className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-hairline bg-surface shadow-lg sm:max-w-lg">
@@ -26,5 +29,6 @@ export default function DrawerLoadingPlaceholder() {
         </div>
       </aside>
     </div>
+    </Portal>
   );
 }

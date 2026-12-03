@@ -540,6 +540,64 @@
   --surface-hover: var(--fields-hover);
 }
 
+.agent-editor-white-controls {
+  --fields-input: #fff;
+}
+
+.agent-editor-white-controls input,
+.agent-editor-white-controls select,
+.agent-editor-white-controls textarea,
+.agent-editor-white-controls .app-table {
+  background-color: #fff !important;
+}
+
+.dark .agent-editor-white-controls {
+  --fields-input: var(--surface-input);
+}
+
+.dark .agent-editor-white-controls input,
+.dark .agent-editor-white-controls select,
+.dark .agent-editor-white-controls textarea,
+.dark .agent-editor-white-controls .app-table {
+  background-color: var(--surface) !important;
+}
+
+/* Shared data-table dimensions; keep padding, typography, and row heights aligned. */
+.app-table {
+  --app-table-row-height: 52px;
+  --app-table-header-height: 40px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.app-table thead tr {
+  height: var(--app-table-header-height);
+}
+
+.app-table thead th {
+  box-sizing: border-box;
+  height: var(--app-table-header-height);
+  padding: 0 12px;
+  font-size: 11px;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.app-table tbody tr {
+  height: var(--app-table-row-height);
+}
+
+.app-table tbody td {
+  box-sizing: border-box;
+  height: var(--app-table-row-height);
+  max-height: var(--app-table-row-height);
+  overflow: hidden;
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  vertical-align: middle;
+}
+
 .blue-table thead,
 .blue-table thead tr,
 .blue-table thead th {
@@ -764,9 +822,9 @@
   --ease-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html,
-body {
-  height: 100%;
+html {
+  min-height: 100%;
+  font-size: clamp(13px, 0.6vw + 8px, 16px);
 }
 
 body {
@@ -783,6 +841,12 @@ font-family:
   sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+.app-page-container {
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
 }
 
 /* Tabular figures. Every money / percentage / token count / address uses this -
@@ -1263,6 +1327,17 @@ input[type="search"]::-webkit-search-decoration {
   --surface-hover: var(--rt-hover-bg);
 }
 
+.campaign-dispatch-card {
+  background: var(--rt-header-bg);
+}
+
+@media (min-width: 768px) {
+  .recent-campaigns-table table {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 639px) {
   .mobile-table-list {
     background: transparent;
@@ -1326,10 +1401,29 @@ svg *:focus {
   border-radius: 2px;
 }
 
-/* Dashboard cost cards stack on touch layouts and sit side by side on laptops. */
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+/* Keep cost charts stacked until each chart has enough room. */
+@media (min-width: 1280px) {
   .dashboard-cost-layout {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dashboard-cost-layout > section {
+  min-width: 0;
+}
+
+.dashboard-cost-donut-total {
+  font-size: clamp(1.1rem, 1.5vw, 2rem);
+}
+
+@media (max-height: 800px) {
+  .app-page-container > .space-y-6 {
+    --tw-space-y-reverse: 0;
+    margin-block: 0;
+  }
+
+  .app-page-container > .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 1rem;
   }
 }
 

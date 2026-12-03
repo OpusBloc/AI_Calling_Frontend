@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowDownUp, ArrowUp, Clock, IndianRupee, PhoneCall } from "lucide-react";
 
@@ -16,12 +16,12 @@ import {
   Card,
   ErrorState,
   Table,
+  TablePagination,
   TableMessage,
   formatDuration,
 } from "@/components/ui";
 import { TableSkeleton } from "@/components/skeletons";
 import { COST_CALL_COLUMNS } from "@/components/skeletons/table-columns";
-import { PAGE_SIZE } from "@/lib/constants";
 
 const RECENT_LIMIT = 500;
 
@@ -81,20 +81,9 @@ export default function CampaignCosts({
     queryFn: () => getCallCosts(1, RECENT_LIMIT),
     retry: false,
   });
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: CostSortKey; dir: "asc" | "desc" } | null>(null);
-
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    const updatePageSize = () => {
-      setPageSize(media.matches ? 10 : PAGE_SIZE);
-      setPage(1);
-    };
-    updatePageSize();
-    media.addEventListener("change", updatePageSize);
-    return () => media.removeEventListener("change", updatePageSize);
-  }, []);
 
   const owners = useMemo(() => {
     const map = new Map<
@@ -211,8 +200,7 @@ export default function CampaignCosts({
 
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const start = (currentPage - 1) * pageSize;
-  const pageItems = sortedRows.slice(start, start + pageSize);
+  const pageItems = sortedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const mobileItems = pageItems.map((cost) => {
     const totalCost = cost.combinedCost == null ? "-" : rupees(cost.combinedCost, 2);
@@ -266,7 +254,6 @@ export default function CampaignCosts({
   const answeredCalls = summary?.answered_calls ?? 0;
   const talkTime = summary?.total_talk_seconds ?? 0;
 
-  const capped = (costs.data?.total ?? 0) > RECENT_LIMIT;
 
   if (costs.isError) {
     return (
@@ -281,12 +268,12 @@ export default function CampaignCosts({
   return (
     <>
       {/* Campaign cost summary */}
-      <div className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           title="AI cost"
           value={v(rupees(aiCost, 2))}
           icon={<IndianRupee />}
-          color="teal"
+          color="emerald"
           loading={loading}
           subtext="STT, LLM, TTS and tax"
         />
@@ -313,26 +300,25 @@ export default function CampaignCosts({
           title="Answered calls"
           value={v(answeredCalls)}
           icon={<PhoneCall />}
-          color="emerald"
+          color="green"
           loading={loading}
           subtext="Successfully answered calls"
         />
 
-        <div className="col-span-2 min-w-0 md:col-span-1">
-          <StatCard
-            title="AI talk time"
-            value={v(formatDuration(talkTime))}
-            icon={<Clock />}
-            color="violet"
-            loading={loading}
-            subtext={`${summary?.total_talk_minutes ?? 0} minutes total`}
-          />
-        </div>
+        <StatCard
+          title="AI talk time"
+          value={v(formatDuration(talkTime))}
+          icon={<Clock />}
+          color="violet"
+          loading={loading}
+          subtext={`${summary?.total_talk_minutes ?? 0} minutes total`}
+        />
       </div>
 
       {/* AI + Plivo cost breakdown */}
       <CostSplit
         loading={loading}
+        campaignEmptyState={!loading && grandTotal === 0}
         parts={{
           stt: sttCost,
           llm: llmCost,
@@ -353,41 +339,25 @@ export default function CampaignCosts({
         title="Cost per call"
         description="Newest first. AI costs include speech-to-text, model, and text-to-speech."
       >
-        <div className="space-y-1">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 md:hidden">
-            <SelectMenu
-              label="Sort by"
-              value={sort?.key ?? "newest"}
-              onChange={(value) => {
-                setPage(1);
-                setSort(value === "newest" ? null : { key: value as CostSortKey, dir: sort?.dir ?? "asc" });
-              }}
-              options={[
-                { value: "newest", label: "Newest first" },
-                { value: "duration", label: "Duration" },
-                { value: "ai", label: "AI cost" },
-                { value: "plivo", label: "Plivo cost" },
-                { value: "total", label: "Total cost" },
-              ]}
-              className="w-full"
-              showNativeSelect={false}
-            />
-            <button
-              type="button"
-              aria-label={sort?.dir === "desc" ? "Sort ascending" : "Sort descending"}
-              title={sort?.dir === "desc" ? "Sort ascending" : "Sort descending"}
-              onClick={() => {
-                setPage(1);
-                setSort((current) => current
-                  ? { ...current, dir: current.dir === "asc" ? "desc" : "asc" }
-                  : { key: "duration", dir: "asc" });
-              }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-hairline-strong bg-surface-input text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-blue-400"
-            >
-              {sort?.dir === "desc" ? <ArrowDown size={18} aria-hidden /> : <ArrowUp size={18} aria-hidden />}
-            </button>
-          </div>
-          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense>
+        <div className="space-y-3">
+          <SelectMenu
+            label="Sort by"
+            value={sort?.key ?? "newest"}
+            onChange={(value) => {
+              setPage(1);
+              setSort(value === "newest" ? null : { key: value as CostSortKey, dir: sort?.dir ?? "asc" });
+            }}
+            options={[
+              { value: "newest", label: "Newest first" },
+              { value: "duration", label: "Duration" },
+              { value: "ai", label: "AI cost" },
+              { value: "plivo", label: "Plivo cost" },
+              { value: "total", label: "Total cost" },
+            ]}
+            className="w-full"
+            showNativeSelect={false}
+          />
+          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense footer={<TablePagination total={rows.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />}>
             {rows.length === 0 ? (
               <TableMessage cols={HEAD.length}>
                 No calls in this campaign have been costed yet. Costs appear
@@ -432,28 +402,6 @@ export default function CampaignCosts({
               })
             )}
           </Table>
-
-          <div className="flex flex-col gap-2 px-1 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-1">
-              <p className="text-sm text-blue-600 dark:text-blue-400" aria-live="polite">
-                Showing {rows.length === 0 ? 0 : start + 1}-{Math.min(start + pageSize, rows.length)} of {rows.length} calls
-              </p>
-              {capped && (
-                <p className="text-xs text-muted">
-                  Based on the latest {RECENT_LIMIT} costed calls across all
-                  campaigns; older calls from this campaign aren&apos;t included.
-                </p>
-              )}
-            </div>
-            {rows.length > pageSize && (
-              <nav aria-label="Cost calls pagination" className="flex items-center gap-2 md:flex-none">
-                <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:w-24 md:flex-none md:px-2">Previous</button>
-                <span className="shrink-0 whitespace-nowrap text-sm font-medium text-blue-600 dark:text-blue-400" aria-live="polite">Page {currentPage} of {pageCount}</span>
-                <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)} className="btn-blue-filled inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 md:w-24 md:flex-none md:px-2">Next</button>
-              </nav>
-            )}
-
-          </div>
         </div>
       </Card>
     </>

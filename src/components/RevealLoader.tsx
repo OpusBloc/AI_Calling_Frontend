@@ -140,7 +140,7 @@ export default function RevealLoader() {
   if (!active) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999]" aria-hidden>
+    <div className="fixed inset-0 z-[50]" aria-hidden>
       <style>{`
         @keyframes opus-cover {
           from { transform: rotate(45deg) scaleY(1); }

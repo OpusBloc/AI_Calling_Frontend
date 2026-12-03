@@ -201,7 +201,7 @@ function LeadPreviewTable({ rows }: { rows: LeadPreview[] }) {
           { label: "Name", value: row.name || "-" },
         ],
       }))} />
-      <table className="hidden w-full table-fixed text-left text-sm md:table">
+      <table className="app-table hidden w-full table-fixed text-left text-sm md:table">
         <thead className="bg-raised text-xs uppercase tracking-wide text-muted"><tr><th className="w-1/2 px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Name</th></tr></thead>
         <tbody className="divide-y divide-hairline">
           {rows.slice(0, 5).map((row, index) => <tr key={`${index}-${row.phone}`}><td className="truncate px-3 py-2 text-body">{row.phone || "-"}</td><td className="truncate px-3 py-2 text-body">{row.name || "-"}</td></tr>)}
@@ -607,7 +607,7 @@ localStorage.setItem(CAMPAIGN_DRAFT_KEY,JSON.stringify(draft));
           aria-label="Back to campaigns"
           title="Back to campaigns"
           onClick={() => router.replace(backHref)}
-          className="btn-blue-filled mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ArrowLeft size={18} aria-hidden="true" />
         </button>

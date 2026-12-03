@@ -3,10 +3,17 @@
   "use client";
 
   import { useEffect, useId, useRef, useState } from "react";
+  import { IndianRupee } from "lucide-react";
   import { formatMoney } from "@/components/ui";
   import { ChartSkeleton, DonutChartSkeleton } from "@/components/skeletons/chart-skeleton";
   import type { CallCostSummary } from "@/types/types";
   import SegmentedTabs from "@/components/ui/SegmentedTabs";
+  import BlurredEmptyState from "@/components/BlurredEmptyState";
+  import {
+    COSTS_PLACEHOLDER_PARTS,
+    COSTS_PLACEHOLDER_TOTAL,
+    COSTS_PLACEHOLDER_TREND,
+  } from "@/features/campaigns/components/costs-placeholder";
 
   export type CostTrendPoint = { date: string; cost: number };
 
@@ -166,7 +173,7 @@ if (
       <div ref={chartRef} className="relative w-full min-w-0 max-w-full">
         <svg
           viewBox="0 0 500 270"
-          className="block h-auto max-h-64 w-auto max-w-full"
+          className="block h-auto max-h-full w-full"
           role="img"
           aria-label={shown.map((p) => `${p.label}: ${rupees(p.value, 2)}`).join(", ")}
         >
@@ -225,7 +232,7 @@ if (
 
           <g pointerEvents="none">
             <text x={CX} y={CY - 66} textAnchor="middle" fontSize="13" className="fill-current text-muted">{totalLabel}</text>
-            <text x={CX} y={CY - 30} textAnchor="middle" fontSize="32" fontWeight="600" className="fill-current text-heading">{rupees(grandTotal, 2)}</text>
+            <text x={CX} y={CY - 30} textAnchor="middle" fontSize="32" fontWeight="600" className="dashboard-cost-donut-total fill-current text-heading">{rupees(grandTotal, 2)}</text>
             <text x={CX} y={CY - 8} textAnchor="middle" fontSize="11" className="fill-current text-muted">{caption}</text>
           </g>
         </svg>
@@ -312,7 +319,7 @@ if (
     const singleBarX = x(0) - singleBarWidth / 2;
 
     return (
-      <div>
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-10 items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-heading">Cost trend</h3>
           <SegmentedTabs
@@ -324,10 +331,11 @@ if (
           />
         </div>
 
-        <div className="relative">
+        <div className="relative h-[220px] min-h-0 w-full lg:h-[270px] 2xl:h-[320px]">
         <svg
           viewBox={`0 0 ${TW} ${TH}`}
-          className="w-full"
+          className="h-full w-full"
+          preserveAspectRatio="none"
           role="img"
           aria-label={`${mode} cost over ${series.length} days, latest ${rupees(series[series.length - 1]?.value, 2)}`}
           onPointerLeave={(event) => {
@@ -436,6 +444,7 @@ if (
     trend,
     trendLoading,
     stackUntil2xl = false,
+    campaignEmptyState = false,
   }: {
     parts?: CostParts;
     summaryData?: CallCostSummary;
@@ -449,6 +458,7 @@ if (
     trend?: CostTrendPoint[];
     trendLoading?: boolean;
     stackUntil2xl?: boolean;
+    campaignEmptyState?: boolean;
   }) {
     const [active, setActive] = useState<string | null>(null);
 
@@ -517,11 +527,11 @@ if (
 
 
   return (
-    <div data-costsplit-ready={!loading && !trendLoading ? "true" : undefined} className={`relative z-0 grid min-w-0 grid-cols-1 items-stretch gap-4 overflow-visible ${stackUntil2xl ? "dashboard-cost-layout" : "xl:grid-cols-2"}`}>
+    <div data-costsplit-ready={!loading && !trendLoading ? "true" : undefined} className={`relative z-0 grid w-full min-w-0 grid-cols-1 items-stretch gap-3 overflow-visible md:grid-cols-2 ${stackUntil2xl ? "dashboard-cost-layout lg:gap-4" : ""}`}>
 
       {/* Cost breakdown card */}
-      <section className="relative z-20 flex h-full min-h-[340px] min-w-0 flex-col overflow-visible rounded-lg border border-hairline bg-surface p-4 shadow-sm">
-        <h3 className="flex h-10 shrink-0 items-center text-sm font-semibold text-heading">
+      <section className="relative z-20 flex h-full min-h-0 w-full min-w-0 flex-col overflow-visible rounded-lg border border-hairline bg-surface p-4 shadow-sm">
+        <h3 className="flex h-10 shrink-0 items-center text-base font-semibold text-heading">
           Where the cost goes
         </h3>
 
@@ -534,23 +544,48 @@ if (
             <DonutChartSkeleton />
           </div>
         ) : grandTotal === 0 ? (
-            <p className="py-4 text-center text-sm text-muted">No AI or Plivo spend yet.</p>
+            campaignEmptyState ? (
+              <BlurredEmptyState
+                title="No spend yet"
+                icon={<IndianRupee className="h-6 w-6" />}
+              >
+                <div className="flex h-[220px] min-h-0 w-full flex-1 items-center justify-center overflow-visible lg:h-[270px] 2xl:h-[320px]">
+                  <SemiDonut
+                    parts={COSTS_PLACEHOLDER_PARTS as Part[]}
+                    grandTotal={COSTS_PLACEHOLDER_TOTAL}
+                    totalLabel="Total campaign cost"
+                    caption="AI and Plivo spend"
+                    active={null}
+                    setActive={() => {}}
+                  />
+                </div>
+              </BlurredEmptyState>
+            ) : (
+              <p className="py-4 text-center text-sm text-muted">No AI or Plivo spend yet.</p>
+            )
           ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-visible">
+            <div className="flex h-[220px] min-h-0 w-full flex-1 items-center justify-center overflow-visible lg:h-[270px] 2xl:h-[320px]">
               <SemiDonut parts={allParts} grandTotal={grandTotal} totalLabel={centerLabel} caption={centerCaption} active={active} setActive={setActive} />
             </div>
           )}
       </section>
 
       {/* Cost trend card */}
-      <section className="relative z-0 flex h-full min-h-[340px] min-w-0 flex-col rounded-lg border border-hairline bg-surface p-4 shadow-sm">
+      <section className="relative z-0 flex h-full min-h-0 w-full min-w-0 flex-col rounded-lg border border-hairline bg-surface p-4 shadow-sm">
         {trendLoading ? (
           <>
             <h3 className="flex h-10 shrink-0 items-center text-sm font-semibold text-heading">Cost trend</h3>
-            <ChartSkeleton height="h-[240px]" bare />
+            <ChartSkeleton height="h-[220px] lg:h-[270px] 2xl:h-[320px]" bare />
           </>
         ) : trend && trend.length > 0 ? (
             <TrendChart data={trend} />
+        ) : campaignEmptyState ? (
+          <BlurredEmptyState
+            title="No cost data yet"
+            icon={<IndianRupee className="h-6 w-6" />}
+          >
+            <TrendChart data={COSTS_PLACEHOLDER_TREND} />
+          </BlurredEmptyState>
           ) : (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
             <h3 className="flex h-10 items-center text-sm font-semibold text-heading">

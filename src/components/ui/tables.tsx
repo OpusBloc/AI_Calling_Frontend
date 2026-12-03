@@ -9,6 +9,7 @@ import type { TableColumnConfig } from "@/components/skeletons/table-columns";
 import { SkeletonBoundary } from "@/components/skeletons/skeleton";
 import { AccordionList } from "@/components/AccordionList";
 import type { AccordionAction, AccordionItemConfig } from "@/components/AccordionItem";
+import { createPortal } from "react-dom";
 
 /**
  * Right-edge slide-over panel for create/edit forms
@@ -21,7 +22,6 @@ export function Drawer({
   footer,
   wide,
   full,
-  offsetSidebar,
 }: {
   title: string;
   description?: string;
@@ -33,6 +33,11 @@ export function Drawer({
   offsetSidebar?: boolean;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -42,6 +47,7 @@ export function Drawer({
 
   // Lock page scroll and move focus into the panel; restore both on close
   useEffect(() => {
+    if (!portalTarget) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -56,11 +62,14 @@ export function Drawer({
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus?.();
     };
-  }, []);
+  }, [portalTarget]);
+
+  if (!portalTarget) return null;
 
   return (
+    createPortal(
     <div
-      className={clsx("fixed inset-0 z-50", offsetSidebar && "ob-drawer-offset-sidebar z-[102]")}
+      className="fixed inset-0 z-[50]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -68,13 +77,13 @@ export function Drawer({
       <div
         aria-hidden
         onMouseDown={onClose}
-        className="animate-fade-in absolute inset-0 bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
+        className="animate-fade-in fixed inset-0 z-[50] bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
       />
       <aside
         ref={panelRef}
         tabIndex={-1}
         className={clsx(
-          "animate-slide-in-right absolute inset-y-0 right-0 flex w-full flex-col border-l border-hairline bg-surface shadow-lg outline-none",
+          "animate-slide-in-right fixed right-0 top-0 z-[60] flex h-screen w-full flex-col border-l border-hairline bg-surface shadow-lg outline-none",
           full ? "max-w-none" : wide ? "max-w-2xl" : "max-w-md sm:max-w-lg",
         )}
       >
@@ -101,6 +110,7 @@ export function Drawer({
         )}
       </aside>
     </div>
+    , portalTarget)
   );
 }
 
@@ -119,6 +129,7 @@ export function Table({
   columnClassNames,
   mobileListDense = false,
   mobileChevronLast = false,
+  footer,
 }: {
   head: ReactNode[];
   children?: ReactNode;
@@ -136,6 +147,7 @@ export function Table({
   columnClassNames?: string[];
   mobileListDense?: boolean;
   mobileChevronLast?: boolean;
+  footer?: ReactNode;
 }) {
   const items = mobileItems ?? buildAccordionItems(children, head);
   const accordion = mobileChevronLast ? items.map((item) => ({ ...item, chevronLast: true })) : items;
@@ -143,13 +155,13 @@ export function Table({
   return (
     <div
       className={clsx(
-        "mobile-table-list no-scrollbar bg-surface md:overflow-x-auto",
-        !bare && "md:rounded-lg md:border md:border-hairline md:shadow-sm",
+        "mobile-table-list no-scrollbar w-full min-w-0 overflow-x-auto bg-surface md:overflow-x-auto",
+        !bare && (footer ? "rounded-lg border border-hairline shadow-sm" : "md:rounded-lg md:border md:border-hairline md:shadow-sm"),
         className,
       )}
     >
       <AccordionList items={accordion} empty={emptyContent} loading={loading} dense={mobileListDense} />
-      <table className="hidden w-full text-left text-sm md:table" aria-label={label}>
+      <table className="app-table hidden w-full min-w-0 text-left text-sm md:table" aria-label={label}>
         {columns && <colgroup>{columns.map((column, index) => <col key={column.label || `actions-${index}`} className={columnClassNames?.[index]} style={{ width: column.width }} />)}</colgroup>}
         <thead className="border-b border-hairline bg-raised text-[11px] uppercase tracking-[0.08em] text-muted">
           <tr>
@@ -186,6 +198,7 @@ export function Table({
           {children}
         </SkeletonBoundary>
       </table>
+      {footer}
     </div>
   );
 }
@@ -297,26 +310,36 @@ export function LinkRow({
   href,
   children,
   className,
+  onNavigate,
 }: {
   href: string;
   children: ReactNode;
   className?: string;
+  onNavigate?: () => void;
 }) {
   const router = useRouter();
+  const navigate = () => {
+    onNavigate?.();
+    router.push(href);
+  };
   return (
     <tr
       tabIndex={0}
+      onMouseEnter={() => router.prefetch(href)}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) router.prefetch(href);
+      }}
       onClick={(e) => {
         // Let buttons/links inside the row do their own thing
         if (
           (e.target as HTMLElement).closest("button, a, input, select, label")
         )
           return;
-        router.push(href);
+        navigate();
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget)
-          router.push(href);
+          navigate();
       }}
       className={clsx(
         "cursor-pointer align-middle outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--accent)]",
@@ -347,12 +370,84 @@ export function TableMessage({
 
 /* ------------------------------- Pagination ------------------------------- */
 
-export const PAGE_SIZES = [10, 25, 50];
+export const PAGE_SIZES = [10];
+
+export function TablePagination({
+  total,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  pageSizes = PAGE_SIZES,
+  showingLabel,
+  className,
+  bordered = true,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  pageSizes?: readonly number[];
+  showingLabel?: ReactNode;
+  className?: string;
+  bordered?: boolean;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(Math.max(1, page), pageCount);
+  const start = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const end = Math.min(currentPage * pageSize, total);
+
+  return (
+    <div className={clsx("flex w-full flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-sm text-muted", bordered && "rounded-b-lg border-t border-hairline", className)}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="tnum" aria-live="polite">
+          {showingLabel ?? <>Showing {start}-{end} of {total}</>}
+        </span>
+        <label className="flex items-center gap-2">
+          <span>Rows</span>
+          <select
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
+          >
+            {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
+      </div>
+      {total > pageSize && (
+        <nav aria-label="Table pagination" className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Previous page"
+            onClick={() => onPageChange(currentPage - 1)}
+            disabled={currentPage <= 1}
+            className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+          >
+            <ChevronLeft size={16} aria-hidden /> Previous
+          </button>
+          <span className="whitespace-nowrap px-1 text-center font-medium text-heading" aria-live="polite">
+            Page {currentPage} of {pageCount}
+          </span>
+          <button
+            type="button"
+            aria-label="Next page"
+            onClick={() => onPageChange(currentPage + 1)}
+            disabled={currentPage >= pageCount}
+            className="btn-blue-filled inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
+          >
+            Next <ChevronRight size={16} aria-hidden />
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+}
 
 /**
  * Client-side paging (the backend list endpoints return everything at once)
  */
-export function usePagination<T>(items: T[], initialSize = PAGE_SIZES[0]) {
+export function usePagination<T>(items: T[], initialSize = 10) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialSize);
 
@@ -402,10 +497,12 @@ export function Pagination({
   setPageSize,
   noun = "items",
   mobileCompact = false,
-}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean }) {
-  if (total === 0) return null;
+  hidePageNumbers = false,
+  showPageCount = false,
+}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean; hidePageNumbers?: boolean; showPageCount?: boolean }) {
   const end = Math.min(start + pageSize, total);
-  const pageSizes = [...new Set([pageSize, ...PAGE_SIZES])].sort((a, b) => a - b);
+  const rangeStart = total === 0 ? 0 : start + 1;
+  const pageSizes = PAGE_SIZES;
 
   const pageButton =
     "inline-flex h-10 min-w-10 items-center justify-center rounded-md px-2 text-sm transition-colors";
@@ -415,9 +512,19 @@ export function Pagination({
       {mobileCompact && (
         <div className="w-full sm:hidden">
           <p className="tnum" aria-live="polite">
-            Showing {start + 1}-{end} of {total} {noun}
+            Showing {rangeStart}-{end} of {total} {noun}
           </p>
-          {pageCount > 1 && (
+          <label className="mt-2 flex items-center gap-2">
+            <span>Rows</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
+            >
+              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {total > pageSize && (
             <nav aria-label="Pagination" className="mt-2 flex w-full items-center gap-2">
               <button
                 type="button"
@@ -446,7 +553,7 @@ export function Pagination({
       )}
       <div className={clsx("items-center gap-3", mobileCompact ? "hidden sm:flex" : "flex")}>
         <span className="tnum" aria-live="polite">
-          {start + 1}–{end} of {total} {noun}
+          {rangeStart}–{end} of {total} {noun}
         </span>
         <label className="flex items-center gap-1.5">
           <span className="sr-only sm:not-sr-only">Rows</span>
@@ -464,7 +571,7 @@ export function Pagination({
         </label>
       </div>
 
-      {pageCount > 1 && (
+      {total > pageSize && (
         <nav aria-label="Pagination" className={clsx("items-center gap-1", mobileCompact ? "hidden sm:flex" : "flex")}>
           <button
             type="button"
@@ -477,8 +584,14 @@ export function Pagination({
             )}
           >
             <ChevronLeft size={16} />
+            <span>Previous</span>
           </button>
-          {pageList(page, pageCount).map((p, i) =>
+          {showPageCount && (
+            <span className="whitespace-nowrap px-2 text-center font-medium text-heading" aria-live="polite">
+              Page {page} of {pageCount}
+            </span>
+          )}
+          {!hidePageNumbers && pageList(page, pageCount).map((p, i) =>
             p === "…" ? (
               <span key={`gap-${i}`} className="px-1 text-faint">
                 …
@@ -513,6 +626,7 @@ export function Pagination({
             )}
           >
             <ChevronRight size={16} />
+            <span>Next</span>
           </button>
         </nav>
       )}

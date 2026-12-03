@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 // Apply the saved theme before first paint so dark mode doesn't flash light
 const themeScript = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
-const sidebarScript = `try{document.documentElement.dataset.sidebar=localStorage.getItem("opus-sidebar")==="collapsed"?"collapsed":"expanded"}catch(e){document.documentElement.dataset.sidebar="expanded"}`;
+const sidebarScript = `try{document.documentElement.dataset.sidebar=localStorage.getItem("opus-sidebar-layout-v2")==="collapsed"?"collapsed":"expanded"}catch(e){document.documentElement.dataset.sidebar="expanded"}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

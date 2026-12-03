@@ -18,8 +18,8 @@ type SidebarContextValue = {
   closeMobile: () => void;
 };
 
-const STORAGE_KEY = "opus-sidebar";
-const DESKTOP_QUERY = "(min-width: 1025px)";
+const STORAGE_KEY = "opus-sidebar-layout-v2";
+const DESKTOP_QUERY = "(min-width: 1024px)";
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 export function SidebarProvider({ children }: { children: ReactNode }) {

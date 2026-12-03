@@ -14,6 +14,7 @@ import {
   StatusBadge,
   Table,
   TableMessage,
+  TablePagination,
   usePagination,
 } from "@/components/ui";
 import { TableSkeleton, useSkeletonVisibility } from "@/components/skeletons";
@@ -36,7 +37,7 @@ export function PoolsTab() {
   const filtered = all.filter(
     (p) => !term || p.name.toLowerCase().includes(term) || p.phone_numbers.some((n) => n.includes(term)),
   );
-  const pagination = usePagination(filtered);
+  const pagination = usePagination(filtered, 10);
   const unassigned = (numbers.data ?? []).filter((n) => !n.plivo_pool_id).length;
 
   return (
@@ -49,7 +50,7 @@ export function PoolsTab() {
             aria-label="Back to dashboard"
             title="Back to dashboard"
             onClick={() => router.push("/?tab=dashboard")}
-            className="btn-blue-filled inline-flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
@@ -76,7 +77,7 @@ export function PoolsTab() {
       ) : (
         <div className="space-y-3">
           <SearchInput value={search} onChange={(value) => { setSearch(value); pagination.setPage(1); }} placeholder="Search pools or numbers" className="w-full sm:w-72" />
-          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />}>
+          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
             {filtered.length === 0 ? (
               <TableMessage cols={HEAD.length}>No pools match “{search}”.</TableMessage>
             ) : (
@@ -96,27 +97,6 @@ export function PoolsTab() {
               ))
             )}
           </Table>
-          {pagination.total > pagination.pageSize && (
-            <nav aria-label="Pool pagination" className="flex items-center justify-center gap-3 pt-1 text-sm">
-              <button
-                type="button"
-                onClick={() => pagination.setPage(pagination.page - 1)}
-                disabled={pagination.page <= 1}
-                className="btn-blue-filled inline-flex min-h-[40px] min-w-[96px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="whitespace-nowrap font-medium text-heading" aria-live="polite">Page {pagination.page} of {pagination.pageCount}</span>
-              <button
-                type="button"
-                onClick={() => pagination.setPage(pagination.page + 1)}
-                disabled={pagination.page >= pagination.pageCount}
-                className="btn-blue-filled inline-flex min-h-[40px] min-w-[96px] items-center justify-center rounded-md px-3 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next
-              </button>
-            </nav>
-          )}
         </div>
       )}
 

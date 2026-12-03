@@ -1,8 +1,9 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
+import Portal from "@/components/ui/Portal";
 
 type Props = {
   value: string;
@@ -20,13 +21,30 @@ export default function ModelCombobox({
   placeholder = "Select or type a model",
 }: Props) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
 
   const filtered = options.filter((model) =>
     model.toLowerCase().includes(value.toLowerCase())
   );
 
+  useEffect(() => {
+    if (!open || disabled) return;
+    const updateAnchor = () => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (rect) setAnchor({ left: rect.left, top: rect.bottom + 4, width: rect.width });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
+    };
+  }, [open, disabled]);
+
   return (
-    <div className="relative w-full">
+    <div ref={rootRef} className="relative w-full">
       <div className="relative">
         <input
           value={value}
@@ -63,8 +81,9 @@ className="
         </button>
       </div>
 
-      {open && !disabled && (
-        <div className="absolute left-0 top-full z-[9999] mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-[var(--hairline-strong)] bg-surface shadow-xl">
+      {open && !disabled && anchor && (
+        <Portal>
+        <div style={{ position: "fixed", left: anchor.left, top: anchor.top, width: anchor.width }} className="fixed z-[70] max-h-52 overflow-y-auto rounded-lg border border-[var(--hairline-strong)] bg-surface shadow-xl">
           {filtered.map((model) => (
             <button
               key={model}
@@ -89,6 +108,7 @@ className="
             </div>
           )}
         </div>
+        </Portal>
       )}
     </div>
   );

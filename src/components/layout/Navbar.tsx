@@ -28,7 +28,7 @@ export default function Navbar() {
   };
 
   return (
-    <header className="z-20 flex h-[52px] shrink-0 items-center justify-between gap-3 border border-hairline bg-surface/80 px-4 shadow-sm backdrop-blur sm:px-8">
+    <header className="z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 border border-hairline bg-surface/80 px-4 shadow-sm backdrop-blur sm:px-8">
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"

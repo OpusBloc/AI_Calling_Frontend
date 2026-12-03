@@ -1,10 +1,11 @@
   "use client";
 
-  import type { Dispatch, SetStateAction } from "react";
+  import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { Info } from "lucide-react";
   import type { AgentDraft } from "@/lib/agentDraft";
   import { AGENT_LANGUAGES, type AgentModelOptions } from "@/lib/callingAgentApi";
-  import { ErrorBanner, Field, Select, TextArea, TextInput, errorMessage } from "@/components/ui";
+  import { Field, Select, TextArea, TextInput } from "@/components/ui";
+  import { showError } from "@/lib/toast";
   import { languageList } from "./agentEditorConstants";
 
   export default function AgentDetailsTab({
@@ -18,6 +19,10 @@ import { Info } from "lucide-react";
     isNew: boolean;
     modelOptions: { data: AgentModelOptions | undefined; isError: boolean; error: unknown };
   }) {
+    useEffect(() => {
+      if (modelOptions.isError) showError(modelOptions.error, "Couldn't load agent model options. Please try again.");
+    }, [modelOptions.error, modelOptions.isError]);
+
     return (
     <div className="blue-fields w-full max-w-none space-y-6">
 
@@ -137,9 +142,7 @@ import { Info } from "lucide-react";
           Choose the language model, speech-to-text provider and model, and text-to-speech provider and model. Sarvam is selected by default.
         </p>
       </div>
-      {modelOptions.isError ? (
-        <ErrorBanner message={errorMessage(modelOptions.error)} />
-      ) : (
+      {modelOptions.isError ? null : (
 
   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
 
@@ -223,6 +226,16 @@ import { Info } from "lucide-react";
               ...d,
               ttsProvider: provider,
               ttsModel: modelOptions.data?.tts_model?.[provider]?.[0] ?? "",
+              pace:
+                d.pace == null
+                  ? null
+                  : provider.trim().toLowerCase() === "plivo"
+                    ? Math.min(1.2, Math.max(0.7, d.pace))
+                    : Math.min(2, Math.max(0.5, d.pace)),
+              plivoTtsSampleRate:
+                provider.trim().toLowerCase() === "plivo"
+                  ? d.plivoTtsSampleRate ?? 8000
+                  : d.plivoTtsSampleRate,
             }));
           }}
           disabled={!modelOptions.data?.tts_provider?.length}
@@ -235,7 +248,18 @@ import { Info } from "lucide-react";
       <Field label="Text-to-speech model" hint="Select an available model.">
         <Select
           value={draft.ttsModel}
-          onChange={(e) => setDraft((d) => ({ ...d, ttsModel: e.target.value }))}
+          onChange={(e) => {
+            const model = e.target.value;
+            setDraft((d) => ({
+              ...d,
+              ttsModel: model,
+              plivoTtsSampleRate:
+                d.ttsProvider.trim().toLowerCase() === "plivo" &&
+                model.trim().toLowerCase() === "koyal-v1"
+                  ? d.plivoTtsSampleRate ?? 8000
+                  : d.plivoTtsSampleRate,
+            }));
+          }}
           disabled={!modelOptions.data?.tts_model?.[draft.ttsProvider]?.length}
         >
           {(modelOptions.data?.tts_model?.[draft.ttsProvider] ?? (draft.ttsModel ? [draft.ttsModel] : [])).map((model) => (

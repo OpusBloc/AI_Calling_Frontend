@@ -17,9 +17,9 @@ import {
   ErrorState,
   IconButton,
   LinkRow,
-  Pagination,
   SearchInput,
   Table,
+  TablePagination,
   TableMessage,
   StatusBadge,
   formatDate,
@@ -73,7 +73,7 @@ export default function CampaignsTab() {
   const filtered = all.filter(
     (c) => (status === "all" || c.status === status) && (!term || c.name.toLowerCase().includes(term)),
   );
-  const pagination = usePagination(filtered, 6);
+  const pagination = usePagination(filtered, 10);
 
   const remove = useMutation({
     mutationFn: (campaign: Campaign) => deleteCampaign(campaign.id),
@@ -119,7 +119,7 @@ export default function CampaignsTab() {
         aria-label="Back to dashboard"
         title="Back to dashboard"
         onClick={() => router.push("/")}
-        className="btn-blue-filled inline-flex size-10 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex size-10 items-center justify-center rounded-md text-muted transition-colors hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <ArrowLeft size={18} aria-hidden="true" />
       </button>
@@ -138,7 +138,7 @@ export default function CampaignsTab() {
         <div className="w-full sm:ml-auto sm:w-auto">{newButton}</div>
       </div>
 
-      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />}>
+      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
         {filtered.length === 0 ? (
           <TableMessage cols={HEAD.length}>
             No campaigns match.{" "}
@@ -155,7 +155,7 @@ export default function CampaignsTab() {
           </TableMessage>
         ) : (
           pagination.pageItems.map((c) => (
-            <LinkRow key={c.id} href={`/campaigns/${encodeURIComponent(c.id)}`}>
+            <LinkRow key={c.id} href={`/campaigns/${encodeURIComponent(c.id)}`} onNavigate={() => queryClient.setQueryData(["campaigns", c.id], c)}>
               <td className="max-w-xs px-4 py-3">
                 <span className="block truncate font-medium text-heading">{c.name}</span>
 
@@ -185,7 +185,6 @@ export default function CampaignsTab() {
           ))
         )}
       </Table>
-      <Pagination {...pagination} noun="campaigns" mobileCompact />
     </section>
   );
 }
