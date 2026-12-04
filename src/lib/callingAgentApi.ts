@@ -27,6 +27,10 @@ export interface WhatsAppMessage {
   name: string;
   content: string;
   template_id: string;
+  status?: string | null;
+  owner_user_id?: string | null;
+  submitted_by_email?: string | null;
+  admin_note?: string | null;
   created_at: string;
   updated_at: string;
 }

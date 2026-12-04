@@ -102,6 +102,7 @@ export default function AgentPartEditor({
           value={value.text}
           onChange={(e) => onChange({ source: "text", text: e.target.value })}
           placeholder={meta.placeholder}
+          className="!bg-blue-50 dark:!bg-blue-950/25"
         />
       ) : hasFile ? (
         <div className="rounded-md border border-hairline bg-surface">

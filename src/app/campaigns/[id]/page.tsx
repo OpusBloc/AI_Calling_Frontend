@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   Clock,
   Download,
@@ -284,7 +285,7 @@ function CampaignDetails() {
   const callCount = report.data?.summary.total_calls;
 
   return (
-    <div className="mx-auto w-full max-w-7xl min-w-0 overflow-x-hidden px-6 py-6 pb-24">
+    <div className="w-full min-w-0 overflow-x-hidden px-0 py-6 pb-24">
       <div className="border-b border-hairline">
       <PageHeader
         title={campaign.name}
@@ -314,12 +315,14 @@ function CampaignDetails() {
           </>
         }
       />
-        <Tabs
-          label="Campaign sections"
-          tabs={TABS.map((t) => (t.id === "calls" && callCount !== undefined ? { ...t, count: callCount } : t))}
-          active={tab}
-          onChange={setTab}
-        />
+        <div className="mt-4">
+          <Tabs
+            label="Campaign sections"
+            tabs={TABS.map((t) => (t.id === "calls" && callCount !== undefined ? { ...t, count: callCount } : t))}
+            active={tab}
+            onChange={setTab}
+          />
+        </div>
       </div>
       <div role="tabpanel" className="relative z-0 min-w-0 space-y-6 overflow-x-hidden pt-4">
 {tab === "overview" && <Overview campaignId={id} maxLiveCalls={liveCallsAllocation.data?.campaigns.find((item) => item.id === id)?.max_live_calls} maxLiveCallsLoading={liveCallsAllocation.isLoading} report={report.data} callsSummary={costCalls.data?.summary} callsLoading={costCalls.isLoading} loading={report.isLoading} error={report.isError ? (report.error as Error).message : null} onRetry={() => report.refetch()} lastSchedule={schedule.data} />}
@@ -590,7 +593,7 @@ function CampaignClassificationChart({ campaignId, agentId }: { campaignId: stri
       </div>
     </Card>
     {detailsOpen && selected && (
-      <Drawer full offsetSidebar title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
+      <Drawer wide title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
         {selected.id ? (
           <CampaignClassificationCalls
             campaignId={campaignId}
@@ -1717,7 +1720,12 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-body">{call ? formatDuration(call.total_talk_seconds) : "-"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-body">{call ? formatCallCost(call.plivo_cost) : "-"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-body">{call ? formatCallCost(call.sarvam_cost) : "-"}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-semibold tabular-nums text-heading">{call ? formatCallCost(call.plivo_cost + call.sarvam_cost) : "-"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-semibold tabular-nums text-heading">
+                      <span className="flex items-center justify-end gap-2">
+                        {call ? formatCallCost(call.plivo_cost + call.sarvam_cost) : "-"}
+                        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                      </span>
+                    </td>
                   </tr>
                 );
               }) : filtered.length === 0 ? (
@@ -1860,7 +1868,12 @@ function CallRow({
     talkTime: formatDuration(call.total_talk_seconds),
     plivoCost: formatCallCost(call.plivo_cost),
     aiCost: formatCallCost(call.sarvam_cost),
-    totalCost: formatCallCost(call.plivo_cost + call.sarvam_cost),
+    totalCost: (
+      <span className="flex items-center justify-end gap-2">
+        {formatCallCost(call.plivo_cost + call.sarvam_cost)}
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+      </span>
+    ),
   };
   return (
     <tr

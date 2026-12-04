@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -322,6 +322,17 @@ export function LinkRow({
     onNavigate?.();
     router.push(href);
   };
+  const rowChildren = Children.map(children, (child, index) => {
+    if (index !== Children.count(children) - 1 || !isValidElement<{ children?: ReactNode }>(child) || child.type !== "td") return child;
+    return cloneElement(child, {
+      children: (
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">{child.props.children}</div>
+          <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+        </div>
+      ),
+    });
+  });
   return (
     <tr
       tabIndex={0}
@@ -346,7 +357,7 @@ export function LinkRow({
         className,
       )}
     >
-      {children}
+      {rowChildren}
     </tr>
   );
 }

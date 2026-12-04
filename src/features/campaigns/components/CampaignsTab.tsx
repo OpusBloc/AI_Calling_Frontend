@@ -138,7 +138,7 @@ export default function CampaignsTab() {
         <div className="w-full sm:ml-auto sm:w-auto">{newButton}</div>
       </div>
 
-      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
+      <Table head={HEAD} columns={CAMPAIGN_COLUMNS} label="Campaigns" className="blue-table" loading={campaigns.isLoading || showCampaignSkeleton} skeleton={<CampaignsTableSkeleton />}>
         {filtered.length === 0 ? (
           <TableMessage cols={HEAD.length}>
             No campaigns match.{" "}
@@ -185,6 +185,15 @@ export default function CampaignsTab() {
           ))
         )}
       </Table>
+      <TablePagination
+        total={pagination.total}
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        onPageChange={pagination.setPage}
+        onPageSizeChange={pagination.setPageSize}
+        bordered={false}
+        className="mt-2"
+      />
     </section>
   );
 }
