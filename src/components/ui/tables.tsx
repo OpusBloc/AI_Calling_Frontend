@@ -22,6 +22,7 @@ export function Drawer({
   footer,
   wide,
   full,
+  offsetSidebar = false,
 }: {
   title: string;
   description?: string;
@@ -69,7 +70,7 @@ export function Drawer({
   return (
     createPortal(
     <div
-      className="fixed inset-0 z-[50]"
+      className={clsx("fixed inset-0 z-[50]", offsetSidebar && "ob-drawer-offset-sidebar")}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -77,13 +78,14 @@ export function Drawer({
       <div
         aria-hidden
         onMouseDown={onClose}
-        className="animate-fade-in fixed inset-0 z-[50] bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
+        className="animate-fade-in absolute inset-0 z-[50] bg-[var(--modal-backdrop)] backdrop-blur-[2px]"
       />
       <aside
         ref={panelRef}
         tabIndex={-1}
         className={clsx(
           "animate-slide-in-right fixed right-0 top-0 z-[60] flex h-screen w-full flex-col border-l border-hairline bg-surface shadow-lg outline-none",
+          offsetSidebar && "ob-drawer-offset-sidebar",
           full ? "max-w-none" : wide ? "max-w-2xl" : "max-w-md sm:max-w-lg",
         )}
       >
@@ -126,6 +128,7 @@ export function Table({
   mobileItems,
   mobileEmpty,
   headClassNames,
+  headRowClassName,
   columnClassNames,
   mobileListDense = false,
   mobileChevronLast = false,
@@ -144,6 +147,7 @@ export function Table({
   mobileItems?: AccordionItemConfig[];
   mobileEmpty?: ReactNode;
   headClassNames?: string[];
+  headRowClassName?: string;
   columnClassNames?: string[];
   mobileListDense?: boolean;
   mobileChevronLast?: boolean;
@@ -155,7 +159,7 @@ export function Table({
   return (
     <div
       className={clsx(
-        "mobile-table-list no-scrollbar w-full min-w-0 overflow-x-auto bg-surface md:overflow-x-auto",
+        "mobile-table-list no-scrollbar w-full min-w-0 overflow-x-auto bg-transparent md:overflow-x-auto",
         !bare && (footer ? "rounded-lg border border-hairline shadow-sm" : "md:rounded-lg md:border md:border-hairline md:shadow-sm"),
         className,
       )}
@@ -164,7 +168,7 @@ export function Table({
       <table className="app-table hidden w-full min-w-0 text-left text-sm md:table" aria-label={label}>
         {columns && <colgroup>{columns.map((column, index) => <col key={column.label || `actions-${index}`} className={columnClassNames?.[index]} style={{ width: column.width }} />)}</colgroup>}
         <thead className="border-b border-hairline bg-raised text-[11px] uppercase tracking-[0.08em] text-muted">
-          <tr>
+          <tr className={headRowClassName}>
             {head.map((h, i) => {
               const ariaSort = isValidElement<{
                 ariaSort?: "ascending" | "descending" | "none";
@@ -353,7 +357,7 @@ export function LinkRow({
           navigate();
       }}
       className={clsx(
-        "cursor-pointer align-middle outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--accent)]",
+        "cursor-pointer align-middle bg-transparent outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--accent)]",
         className,
       )}
     >
@@ -381,7 +385,14 @@ export function TableMessage({
 
 /* ------------------------------- Pagination ------------------------------- */
 
-export const PAGE_SIZES = [10];
+export const PAGE_SIZES = [10, 20, 50] as const;
+
+export function getPageSizes(total: number): number[] {
+  if (total <= 10) return [10];
+  const sizes: number[] = PAGE_SIZES.filter((size) => size < total);
+  if (sizes[sizes.length - 1] !== total) sizes.push(total);
+  return sizes;
+}
 
 export function TablePagination({
   total,
@@ -389,7 +400,7 @@ export function TablePagination({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  pageSizes = PAGE_SIZES,
+  pageSizes,
   showingLabel,
   className,
   bordered = true,
@@ -404,7 +415,10 @@ export function TablePagination({
   className?: string;
   bordered?: boolean;
 }) {
+  if (total <= PAGE_SIZES[0]) return null;
+
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const availablePageSizes = pageSizes ?? getPageSizes(total);
   const currentPage = Math.min(Math.max(1, page), pageCount);
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, total);
@@ -422,7 +436,7 @@ export function TablePagination({
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
             className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
           >
-            {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+            {availablePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
       </div>
@@ -510,10 +524,14 @@ export function Pagination({
   mobileCompact = false,
   hidePageNumbers = false,
   showPageCount = false,
-}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean; hidePageNumbers?: boolean; showPageCount?: boolean }) {
+  showRowsSelector = true,
+  showRangeLabel = true,
+}: ReturnType<typeof usePagination<unknown>> & { noun?: string; mobileCompact?: boolean; hidePageNumbers?: boolean; showPageCount?: boolean; showRowsSelector?: boolean; showRangeLabel?: boolean }) {
+  if (total <= PAGE_SIZES[0]) return null;
+
   const end = Math.min(start + pageSize, total);
   const rangeStart = total === 0 ? 0 : start + 1;
-  const pageSizes = PAGE_SIZES;
+  const pageSizes = getPageSizes(total);
 
   const pageButton =
     "inline-flex h-10 min-w-10 items-center justify-center rounded-md px-2 text-sm transition-colors";
@@ -522,19 +540,23 @@ export function Pagination({
     <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 text-sm text-muted">
       {mobileCompact && (
         <div className="w-full sm:hidden">
-          <p className="tnum" aria-live="polite">
-            Showing {rangeStart}-{end} of {total} {noun}
-          </p>
-          <label className="mt-2 flex items-center gap-2">
-            <span>Rows</span>
-            <select
-              value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
-              className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
-            >
-              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
+          {showRangeLabel && (
+            <p className="tnum" aria-live="polite">
+              Showing {rangeStart}-{end} of {total} {noun}
+            </p>
+          )}
+          {showRowsSelector && (
+            <label className="mt-2 flex items-center gap-2">
+              <span>Rows</span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
+              >
+                {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          )}
           {total > pageSize && (
             <nav aria-label="Pagination" className="mt-2 flex w-full items-center gap-2">
               <button
@@ -563,23 +585,27 @@ export function Pagination({
         </div>
       )}
       <div className={clsx("items-center gap-3", mobileCompact ? "hidden sm:flex" : "flex")}>
-        <span className="tnum" aria-live="polite">
-          {rangeStart}–{end} of {total} {noun}
-        </span>
-        <label className="flex items-center gap-1.5">
-          <span className="sr-only sm:not-sr-only">Rows</span>
-          <select
-            value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
-            className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
-          >
-            {pageSizes.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-        </label>
+        {showRangeLabel && (
+          <span className="tnum" aria-live="polite">
+            {rangeStart}–{end} of {total} {noun}
+          </span>
+        )}
+        {showRowsSelector && (
+          <label className="flex items-center gap-1.5">
+            <span className="sr-only sm:not-sr-only">Rows</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="h-9 cursor-pointer rounded-md border border-hairline bg-surface px-2 text-sm text-heading outline-none focus:border-accent"
+            >
+              {pageSizes.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {total > pageSize && (

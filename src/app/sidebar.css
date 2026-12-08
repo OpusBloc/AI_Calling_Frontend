@@ -24,8 +24,9 @@ html[data-sidebar="collapsed"] {
 }
 
 @media (min-width: 1024px) {
-  .ob-drawer-offset-sidebar {
+  html .ob-drawer-offset-sidebar {
     left: var(--ob-sidebar-current-width);
+    width: calc(100vw - var(--ob-sidebar-current-width));
   }
 }
 

@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Check, Eye, Pencil, PhoneCall, Plus, X } from "lucide-react";
 
-import { Button, Drawer, ErrorState } from "@/components/ui";
+import { Button, Drawer, ErrorState, getPageSizes } from "@/components/ui";
 import { AccordionList } from "@/components/AccordionList";
 import { ClassificationDetailsSkeleton, ClassificationTableSkeleton, SkeletonBoundary } from "@/components/skeletons";
 import { CLASSIFICATION_COLUMNS } from "@/components/skeletons/table-columns";
@@ -376,7 +376,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
               </tr>
             )}
             {visible.map((c) => (
-              <tr key={c.id} className="border-b border-[var(--classification-divider)] bg-white last:border-0 hover:bg-blue-50 active:bg-blue-100 dark:bg-surface dark:hover:bg-blue-950/40 dark:active:bg-blue-950/60">
+              <tr key={c.id} className="border-b border-[var(--classification-divider)] bg-transparent last:border-0 hover:bg-blue-50 active:bg-blue-100 dark:hover:bg-blue-950/40 dark:active:bg-blue-950/60">
                 <td className="break-words px-5 py-4 align-top text-sm font-semibold text-[var(--classification-heading)] [overflow-wrap:anywhere]">
                   {c.name}
                 </td>
@@ -427,6 +427,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
       </div>
 
       {/* Footer / pagination */}
+      {total > 10 && (
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--classification-muted)]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-xs">
@@ -435,7 +436,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
             <label className="flex items-center gap-2 text-xs">
               <span>Rows</span>
               <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                {[10].map((size) => <option key={size} value={size}>{size}</option>)}
+                {getPageSizes(total).map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
@@ -453,6 +454,7 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
             </div>
           )}
       </div>
+      )}
 
       {viewingCalls && agentId && (
         <ClassificationCallsDrawer

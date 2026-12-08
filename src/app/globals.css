@@ -546,8 +546,7 @@
 
 .agent-editor-white-controls input,
 .agent-editor-white-controls select,
-.agent-editor-white-controls textarea,
-.agent-editor-white-controls .app-table {
+.agent-editor-white-controls textarea {
   background-color: #fff !important;
 }
 
@@ -557,8 +556,7 @@
 
 .dark .agent-editor-white-controls input,
 .dark .agent-editor-white-controls select,
-.dark .agent-editor-white-controls textarea,
-.dark .agent-editor-white-controls .app-table {
+.dark .agent-editor-white-controls textarea {
   background-color: var(--surface) !important;
 }
 
@@ -585,6 +583,11 @@
 
 .app-table tbody tr {
   height: var(--app-table-row-height);
+}
+
+table tbody tr:not(:hover),
+table tbody tr:not(:hover) > td {
+  background-color: transparent;
 }
 
 .app-table tbody td {
@@ -659,6 +662,16 @@
   align-items: center;
 }
 
+.campaign-call-summary-table .app-table thead tr,
+.campaign-call-summary-table .app-table thead th {
+  height: 3rem;
+}
+
+.campaign-call-summary-table .app-table thead th {
+  display: flex;
+  align-items: center;
+}
+
 .campaign-call-summary-table thead th,
 .campaign-call-summary-table tbody td {
   min-width: 0;
@@ -686,7 +699,7 @@
 
 .campaign-calls-table.blue-table tbody tr.call-row-selected,
 .campaign-calls-table.blue-table tbody tr.call-row-selected:hover {
-  background: var(--primary-tint);
+  background: transparent;
 }
 
 .campaign-calls-table.blue-table tbody tr.call-row-selected td:first-child,
@@ -1327,6 +1340,27 @@ input[type="search"]::-webkit-search-decoration {
   --surface-hover: var(--rt-hover-bg);
 }
 
+.campaign-list-pagination,
+.campaign-list-pagination nav button {
+  background: transparent;
+}
+
+.campaign-list-pagination {
+  background: transparent;
+  border: 0;
+}
+
+.campaign-list-pagination select {
+  background: transparent;
+  border: 0;
+}
+
+.recent-campaign-pagination,
+.recent-campaign-pagination select,
+.recent-campaign-pagination nav button {
+  background: transparent;
+}
+
 .campaign-dispatch-card {
   background: var(--rt-header-bg);
 }
@@ -1335,6 +1369,14 @@ input[type="search"]::-webkit-search-decoration {
   .recent-campaigns-table table {
     width: 100%;
     min-width: 0;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .mobile-table-list {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 

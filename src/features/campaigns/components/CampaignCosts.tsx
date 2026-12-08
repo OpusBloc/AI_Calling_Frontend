@@ -67,6 +67,8 @@ export default function CampaignCosts({
   summary,
   callsLoading,
   totalPlivoBilling,
+  billedSeconds,
+  billedMinutes,
   reportCostBreakdown,
   reportTotalCost,
   billingLoading,
@@ -76,6 +78,8 @@ export default function CampaignCosts({
   callsLoading: boolean;
   totalAiCost?: number;
   totalPlivoBilling?: number | string;
+  billedSeconds?: number;
+  billedMinutes?: number;
   reportCostBreakdown?: {
     stt?: number;
     llm?: number;
@@ -188,7 +192,6 @@ export default function CampaignCosts({
   }, [rows, sort]);
 
   const toggleSort = (key: CostSortKey) => {
-    setPage(1);
     setSort((current) => current?.key !== key ? { key, dir: "asc" } : current.dir === "asc" ? { key, dir: "desc" } : null);
   };
 
@@ -238,7 +241,7 @@ export default function CampaignCosts({
 
   const loading = costs.isLoading || callsLoading || billingLoading;
 
-  const v = (value: React.ReactNode) => (loading ? "-" : value);
+  const v = (value: React.ReactNode) => (value == null || value === "-" ? 0 : value);
 
   // Use the API summary values directly.
   const aiCosts = summary?.ai_costs;
@@ -268,6 +271,9 @@ export default function CampaignCosts({
 
   const answeredCalls = summary?.answered_calls ?? 0;
   const talkTime = summary?.total_talk_seconds ?? 0;
+  const billedSecondsValue = billedSeconds ?? summary?.billed_seconds;
+  const billedMinutesValue = billedMinutes ?? summary?.billed_minutes;
+  const billedDurationSeconds = billedSecondsValue ?? (billedMinutesValue !== undefined ? billedMinutesValue * 60 : 0);
 
 
   if (costs.isError) {
@@ -283,7 +289,7 @@ export default function CampaignCosts({
   return (
     <>
       {/* Campaign cost summary */}
-      <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           title="AI cost"
           value={v(rupees(aiCost, 2))}
@@ -337,6 +343,16 @@ export default function CampaignCosts({
           loading={loading}
           subtext={`${summary?.total_talk_minutes ?? 0} minutes total`}
         />
+
+        <StatCard
+          title="Billed duration"
+          value={v(formatDuration(billedDurationSeconds))}
+          icon={<Clock />}
+          color="orange"
+          loading={billingLoading}
+          subtext={`${billedSecondsValue?.toLocaleString() ?? "-"} sec · ${billedMinutesValue?.toLocaleString(undefined, { maximumFractionDigits: 2 }) ?? "-"} min`}
+        />
+
       </div>
 
       {/* AI + Plivo cost breakdown */}
@@ -377,7 +393,6 @@ export default function CampaignCosts({
             label="Sort by"
             value={sort?.key ?? "newest"}
             onChange={(value) => {
-              setPage(1);
               setSort(value === "newest" ? null : { key: value as CostSortKey, dir: sort?.dir ?? "asc" });
             }}
             options={[
@@ -390,7 +405,7 @@ export default function CampaignCosts({
             className="w-full"
             showNativeSelect={false}
           />
-          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense footer={<TablePagination total={rows.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />}>
+          <Table bare head={head} headClassNames={["", "hidden lg:table-cell"]} columnClassNames={["", "hidden lg:table-column"]} columns={COST_CALL_COLUMNS} label="Cost per call" className="blue-table" loading={loading} skeleton={<TableSkeleton columns={COST_CALL_COLUMNS} />} mobileItems={mobileItems} mobileListDense>
             {rows.length === 0 ? (
               <TableMessage cols={HEAD.length}>
                 No calls in this campaign have been costed yet. Costs appear
@@ -437,6 +452,17 @@ export default function CampaignCosts({
           </Table>
         </div>
       </Card>
+      <div className="mt-4 flex items-center justify-between">
+        <TablePagination
+          total={sortedRows.length}
+          page={currentPage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          bordered={false}
+          className="!bg-transparent !px-0"
+        />
+      </div>
     </>
   );
 }

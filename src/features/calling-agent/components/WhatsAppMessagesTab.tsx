@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight, History, MessageSquare } from "lucide-react";
+import { ArrowLeft, ChevronRight, MessageSquare } from "lucide-react";
 
 import {
   getWhatsAppDelivery,
@@ -15,13 +15,13 @@ import {
 import { useWhatsAppMessages } from "@/hooks/hooks";
 import { setApiRequestInUrl } from "@/lib/apiUrlState";
 import {
-  Button,
   Badge,
   Drawer,
   EmptyState,
   ErrorState,
   SectionHeader,
   Table,
+  Tabs,
   Pagination,
   usePagination,
   errorMessage,
@@ -43,6 +43,7 @@ export default function WhatsAppMessagesTab() {
   const router = useRouter();
   const { data, error, isLoading, refetch } = useWhatsAppMessages();
 
+  const [activeTab, setActiveTab] = useState<"templates" | "activity">("templates");
   const [deliveryView, setDeliveryView] = useState<DeliveryView | null>(null);
   const [deliveryId, setDeliveryId] = useState<string | null>(null);
   const [messageDetailId, setMessageDetailId] = useState<string | null>(null);
@@ -77,12 +78,14 @@ export default function WhatsAppMessagesTab() {
 
   const messages = data ?? [];
   const pagination = usePagination(messages, 10);
+  const deliveryPagination = usePagination(deliveries.data ?? [], 10);
   const closeDeliveryView = () => {
     setDeliveryView(null);
     setDeliveryId(null);
     setApiRequestInUrl(null);
   };
   const openDeliveryActivity = () => {
+    setActiveTab("activity");
     setDeliveryView({ kind: "all" });
     setDeliveryId(null);
     setApiRequestInUrl({ method: "GET", endpoint: "/api/whatsapp-messages/deliveries?limit=100" });
@@ -130,14 +133,27 @@ export default function WhatsAppMessagesTab() {
           </button>
         )}
         description="Template messages agents can send to the customer during or after a call. Attach them to an agent."
-        action={
-          <Button variant="secondary" className="btn-blue" onClick={openDeliveryActivity}>
-            <History size={16} aria-hidden /> Delivery activity
-          </Button>
-        }
       />
 
-      <div className="space-y-3">
+      <div className="mt-4">
+        <Tabs
+          label="WhatsApp message sections"
+          tabs={[{ id: "templates", label: "Templates" }, { id: "activity", label: "Delivery Activity" }]}
+          active={activeTab}
+          onChange={(tab) => {
+            if (tab === "activity") {
+              openDeliveryActivity();
+              return;
+            }
+            setActiveTab("templates");
+            setDeliveryView(null);
+            setDeliveryId(null);
+            setApiRequestInUrl(null);
+          }}
+        />
+      </div>
+
+      {activeTab === "templates" && <div className="mt-4 space-y-3">
         {error && !data ? (
           <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
         ) : isLoading && !data ? (
@@ -197,7 +213,38 @@ export default function WhatsAppMessagesTab() {
             <Pagination {...pagination} noun="messages" />
           </>
         )}
-      </div>
+      </div>}
+
+      {activeTab === "activity" && (
+        <section className="mt-4 space-y-3" aria-label="Delivery Activity">
+          <SkeletonBoundary loading={deliveries.isLoading} skeleton={<DeliveryListSkeleton />}>
+            {deliveries.isError ? (
+              <ErrorState title="Couldn't load deliveries" message={errorMessage(deliveries.error)} onRetry={() => void deliveries.refetch()} />
+            ) : !deliveries.data?.length ? (
+              <p className="rounded-md border border-hairline bg-raised p-5 text-center text-sm text-muted">No WhatsApp deliveries found.</p>
+            ) : (
+              deliveryPagination.pageItems.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => openDeliveryDetails(item.id)}
+                  className="mx-auto block w-full max-w-4xl rounded-md border border-hairline bg-transparent p-3 text-left transition-colors hover:bg-surface-hover/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-heading">{item.message_name || item.template_id}</span>
+                      <span className="mt-1 block text-xs text-muted">{item.recipient} · {formatDate(item.created_at)}</span>
+                    </span>
+                    <Badge tone={deliveryTone(item.status)}>{item.status}</Badge>
+                  </div>
+                  {item.error_message && <span className="mt-2 block line-clamp-2 text-xs text-loss">{item.error_message}</span>}
+                </button>
+              ))
+            )}
+          </SkeletonBoundary>
+          <Pagination {...deliveryPagination} noun="deliveries" />
+        </section>
+      )}
 
       {messageDetailId && (
         <Drawer
@@ -216,7 +263,7 @@ export default function WhatsAppMessagesTab() {
         </Drawer>
       )}
 
-      {deliveryView && (
+      {deliveryView && deliveryId && (
         <Drawer
           title={deliveryId ? "Delivery details" : deliveryView.kind === "all" ? "Delivery activity" : "Message deliveries"}
           description={
@@ -257,7 +304,7 @@ export default function WhatsAppMessagesTab() {
                   type="button"
                   key={item.id}
                   onClick={() => openDeliveryDetails(item.id)}
-                  className="w-full rounded-md border border-hairline bg-surface p-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="w-full rounded-md border border-hairline bg-transparent p-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0">

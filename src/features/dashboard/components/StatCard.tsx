@@ -5,11 +5,11 @@ import Link from "next/link";
 import { DashboardStatValueSkeleton, OverviewStatValueSkeleton } from "@/components/skeletons";
 
 const TONES = {
-  green: "bg-emerald-100 text-emerald-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  amber: "bg-amber-100 text-amber-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  pink: "bg-pink-100 text-pink-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  purple: "bg-purple-100 text-purple-900 dark:bg-primary-soft dark:text-primary-soft-text",
-  blue: "bg-sky-100 text-sky-900 dark:bg-primary-soft dark:text-primary-soft-text",
+  green: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300",
+  amber: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300",
+  pink: "bg-pink-100 text-pink-900 dark:bg-pink-500/15 dark:text-pink-300",
+  purple: "bg-purple-100 text-purple-900 dark:bg-purple-500/15 dark:text-purple-300",
+  blue: "bg-sky-100 text-sky-900 dark:bg-sky-500/15 dark:text-sky-300",
 } as const;
 type Tone = keyof typeof TONES;
 

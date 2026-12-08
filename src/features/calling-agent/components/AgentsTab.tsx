@@ -22,6 +22,7 @@ import {
   TableMessage,
   errorMessage,
   formatDate,
+  getPageSizes,
   usePagination,
 } from "@/components/ui";
 import { TableSkeleton, useSkeletonVisibility } from "@/components/skeletons";
@@ -157,8 +158,8 @@ const newButton = (
                 })}
               </Table>
             </div>
-            {
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+            {pagination.total > 10 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 py-4 text-sm text-muted">
                 <div className="flex items-center gap-3">
                   <span aria-live="polite">
                     Showing {pagination.total === 0 ? 0 : pagination.start + 1}-{Math.min(pagination.start + pagination.pageSize, pagination.total)} of {pagination.total}
@@ -170,7 +171,7 @@ const newButton = (
                       onChange={(event) => pagination.setPageSize(Number(event.target.value))}
                       className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading"
                     >
-                      {[10].map((size) => <option key={size} value={size}>{size}</option>)}
+                      {getPageSizes(pagination.total).map((size) => <option key={size} value={size}>{size}</option>)}
                     </select>
                   </label>
                 </div>
@@ -196,7 +197,7 @@ const newButton = (
                   </div>
                 )}
               </div>
-            }
+            )}
           </>
         )}
       </div>
