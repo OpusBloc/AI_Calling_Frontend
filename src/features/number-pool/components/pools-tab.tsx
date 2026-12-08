@@ -77,7 +77,7 @@ export function PoolsTab() {
       ) : (
         <div className="space-y-3">
           <SearchInput value={search} onChange={(value) => { setSearch(value); pagination.setPage(1); }} placeholder="Search pools or numbers" className="w-full sm:w-72" />
-          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />} footer={<TablePagination total={pagination.total} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />}>
+          <Table head={HEAD} columns={POOL_COLUMNS} label="Plivo pools" className="blue-table" loading={pools.isLoading || showPoolSkeleton} skeleton={<TableSkeleton columns={POOL_COLUMNS} />}>
             {filtered.length === 0 ? (
               <TableMessage cols={HEAD.length}>No pools match “{search}”.</TableMessage>
             ) : (
@@ -97,6 +97,15 @@ export function PoolsTab() {
               ))
             )}
           </Table>
+          <TablePagination
+            total={pagination.total}
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            bordered={false}
+            className="mt-2"
+          />
         </div>
       )}
 

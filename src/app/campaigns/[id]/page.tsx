@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   Clock,
   Download,
@@ -35,7 +36,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { deleteCampaign } from "@/lib/api";
+import { deleteCampaign, getCampaignCallDetail } from "@/lib/api";
 import type { CampaignCallDetailAttempt, CampaignCallSummary, CampaignCallsResponse, CampaignCallbacksResponse, CampaignCallsSummary, CallOutcome, Campaign, CampaignReport, PlivoPool } from "@/types/types";
 import {
   useAgents,
@@ -64,7 +65,7 @@ import DispatchPanel, { useToggleDispatch } from "@/features/campaigns/component
 import CampaignCosts from "@/features/campaigns/components/CampaignCosts";
 import SelectMenu from "@/components/SelectMenu";
 import StatCard from "@/features/dashboard/components/StatCard";
-import { exportCampaignClassificationSheet, getCampaignClassificationCalls, type ClassificationCall, type ClassificationCallsResponse } from "@/lib/callingAgentApi";
+import { exportCampaignClassificationSheet, getCampaignClassificationCalls, listWhatsAppDeliveries, type ClassificationCall, type ClassificationCallsResponse } from "@/lib/callingAgentApi";
 
 
 import {
@@ -284,7 +285,7 @@ function CampaignDetails() {
   const callCount = report.data?.summary.total_calls;
 
   return (
-    <div className="mx-auto w-full max-w-7xl min-w-0 overflow-x-hidden px-6 py-6 pb-24">
+    <div className="w-full min-w-0 overflow-x-hidden px-0 py-6 pb-24">
       <div className="border-b border-hairline">
       <PageHeader
         title={campaign.name}
@@ -314,12 +315,14 @@ function CampaignDetails() {
           </>
         }
       />
-        <Tabs
-          label="Campaign sections"
-          tabs={TABS.map((t) => (t.id === "calls" && callCount !== undefined ? { ...t, count: callCount } : t))}
-          active={tab}
-          onChange={setTab}
-        />
+        <div className="mt-4">
+          <Tabs
+            label="Campaign sections"
+            tabs={TABS.map((t) => (t.id === "calls" && callCount !== undefined ? { ...t, count: callCount } : t))}
+            active={tab}
+            onChange={setTab}
+          />
+        </div>
       </div>
       <div role="tabpanel" className="relative z-0 min-w-0 space-y-6 overflow-x-hidden pt-4">
 {tab === "overview" && <Overview campaignId={id} maxLiveCalls={liveCallsAllocation.data?.campaigns.find((item) => item.id === id)?.max_live_calls} maxLiveCallsLoading={liveCallsAllocation.isLoading} report={report.data} callsSummary={costCalls.data?.summary} callsLoading={costCalls.isLoading} loading={report.isLoading} error={report.isError ? (report.error as Error).message : null} onRetry={() => report.refetch()} lastSchedule={schedule.data} />}
@@ -342,6 +345,8 @@ function CampaignDetails() {
               callsLoading={costCalls.isLoading}
               totalAiCost={getCampaignAiCost(report.data)}
               totalPlivoBilling={report.data?.summary.total_billing}
+              reportCostBreakdown={report.data?.summary.cost_breakdown?.parts}
+              reportTotalCost={report.data?.summary.total_cost}
               billingLoading={report.isLoading}
             />
           )}
@@ -590,7 +595,7 @@ function CampaignClassificationChart({ campaignId, agentId }: { campaignId: stri
       </div>
     </Card>
     {detailsOpen && selected && (
-      <Drawer full offsetSidebar title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
+      <Drawer wide title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
         {selected.id ? (
           <CampaignClassificationCalls
             campaignId={campaignId}
@@ -1209,10 +1214,7 @@ function Overview({
   const s = report?.summary;
   const v = (n: React.ReactNode) => (loading || !s ? "-" : n);
   const pct = (n: number) => (s && s.total_calls ? ` · ${Math.round((n / s.total_calls) * 100)}%` : "");
-  const aiCost = callsSummary?.ai_costs?.total_cost_inr_including_tax;
-  const plivoBilling = callsSummary?.total_plivo_cost_inr;
-  const totalCampaignCost =
-    aiCost !== undefined && plivoBilling !== undefined ? aiCost + plivoBilling : undefined;
+  const totalCampaignCost = s?.total_cost;
   const c = (n: React.ReactNode) => (callsLoading || callsSummary === undefined ? "-" : n);
   return (
     <>
@@ -1225,7 +1227,7 @@ function Overview({
         <StatCard title="Live right now" value={v(s?.live_calls)} icon={<Radio />} color="orange" loading={loading} subtext="Dialing or talking" />
         <StatCard title="Max live calls" value={maxLiveCalls ?? "-"} icon={<Radio />} color="amber" loading={maxLiveCallsLoading} subtext="Campaign concurrency cap" />
         <StatCard title="Talk time" value={v(formatDuration(s?.total_call_seconds))} icon={<Clock />} color="violet" loading={loading} subtext={s ? `${s.total_call_minutes} min total` : undefined} />
-        <StatCard title="Total campaign cost" value={c(totalCampaignCost === undefined ? "-" : formatMoney(totalCampaignCost, 2))} icon={<IndianRupee />} color="sky" loading={loading || callsLoading} subtext="AI cost + Plivo billing" />
+        <StatCard title="Total campaign cost" value={v(totalCampaignCost === undefined ? "-" : formatMoney(totalCampaignCost, 2))} icon={<IndianRupee />} color="sky" loading={loading} subtext="AI cost + Plivo billing" />
         <StatCard title="Running for" value={v(formatDuration(s?.total_run_seconds))} icon={<Timer />} color="indigo" loading={loading} subtext="Since the campaign started" />
       </div>
 
@@ -1278,7 +1280,17 @@ function CallsCard({
   const [page, setPage] = useState(1);
   const [selectedCallback, setSelectedCallback] = useState<CampaignCallbacksResponse["callbacks"][number] | null>(null);
   const callbacksQuery = useCampaignCallbacks(campaignId, filter === "callbacks");
+  const whatsappDeliveriesQuery = useQuery({
+    queryKey: ["whatsapp-deliveries", "recent"],
+    queryFn: () => listWhatsAppDeliveries({ limit: 500 }),
+    enabled: filter === "messages:sent",
+    retry: false,
+  });
   const list = useMemo(() => calls ?? [], [calls]);
+  const whatsappAttemptIds = useMemo(
+    () => new Set((whatsappDeliveriesQuery.data ?? []).map((delivery) => delivery.attempt_id).filter((id): id is string => Boolean(id))),
+    [whatsappDeliveriesQuery.data],
+  );
   const callbackItems = (callbacksQuery.data?.callbacks ?? []).filter((callback) =>
     !search.trim() || `${callback.lead_name ?? ""} ${callback.phone}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -1376,6 +1388,38 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
     () => new Map((callRecords ?? []).map((record) => [record.id, record])),
     [callRecords],
   );
+  const hasWhatsAppMessageInList = (call: CampaignCallSummary) =>
+    call.has_whatsapp_messages ||
+    (call.attempts ?? []).some((attempt) => whatsappAttemptIds.has(attempt.attempt_id)) ||
+    (callRecordsById.get(call.call_id)?.attempt_history ?? []).some((attempt) =>
+      Boolean(attempt.whatsapp_messages?.length) || whatsappAttemptIds.has(attempt.id),
+    );
+  const whatsappDetailIndexQuery = useQuery({
+    queryKey: ["campaign-whatsapp-detail-index", campaignId, list.map((call) => call.call_id)],
+    enabled: filter === "messages:sent" && list.length > 0,
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+    queryFn: async () => {
+      const unresolvedCalls = list.filter((call) => !hasWhatsAppMessageInList(call));
+      const matchingCallIds = new Set<string>();
+      const batchSize = 8;
+      for (let index = 0; index < unresolvedCalls.length; index += batchSize) {
+        const batch = unresolvedCalls.slice(index, index + batchSize);
+        await Promise.all(batch.map(async (call) => {
+          try {
+            const detail = await getCampaignCallDetail(campaignId, call.call_id);
+            if (detail.attempts.some((attempt) => attempt.whatsapp_messages?.length)) {
+              matchingCallIds.add(call.call_id);
+            }
+          } catch {
+            // A detail lookup failure should not prevent other calls from being checked.
+          }
+        }));
+      }
+      return [...matchingCallIds];
+    },
+  });
   const transferInfo = (call: CampaignCallSummary) => {
     const record = callRecordsById.get(call.call_id);
     const latestAttempt = [...(record?.attempt_history ?? [])]
@@ -1406,7 +1450,7 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
     (c) =>
       (!statusFilter || c.status === statusFilter) &&
       (filter !== "transfer:yes" || transferInfo(c).transferred) &&
-      (filter !== "messages:sent" || c.has_whatsapp_messages) &&
+      (filter !== "messages:sent" || hasWhatsAppMessageInList(c) || (whatsappDetailIndexQuery.data ?? []).includes(c.call_id)) &&
       (!selectedPool || selectedPool.numbers.has((callerNumberOf(c) ?? "").replace(/\D/g, ""))) &&
       (callerNumberFilter === "all" || callerNumberOf(c) === callerNumberFilter) &&
       (!term || `${c.lead_name ?? ""} ${c.phone}`.toLowerCase().includes(term)),
@@ -1717,11 +1761,20 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-body">{call ? formatDuration(call.total_talk_seconds) : "-"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-body">{call ? formatCallCost(call.plivo_cost) : "-"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-body">{call ? formatCallCost(call.sarvam_cost) : "-"}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-semibold tabular-nums text-heading">{call ? formatCallCost(call.plivo_cost + call.sarvam_cost) : "-"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-semibold tabular-nums text-heading">
+                      <span className="flex items-center justify-end gap-2">
+                        {call ? formatCallCost(call.plivo_cost + call.sarvam_cost) : "-"}
+                        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                      </span>
+                    </td>
                   </tr>
                 );
               }) : filtered.length === 0 ? (
-                <TableMessage cols={CALL_HEAD.length}>No calls match your filters.</TableMessage>
+                <TableMessage cols={CALL_HEAD.length}>
+                  {filter === "messages:sent" && whatsappDetailIndexQuery.isLoading
+                    ? "Checking call details for WhatsApp messages…"
+                    : "No calls match your filters."}
+                </TableMessage>
               ) : pagination.pageItems.map((call) => (
                 <CallRow
                   key={call.call_id}
@@ -1860,7 +1913,12 @@ function CallRow({
     talkTime: formatDuration(call.total_talk_seconds),
     plivoCost: formatCallCost(call.plivo_cost),
     aiCost: formatCallCost(call.sarvam_cost),
-    totalCost: formatCallCost(call.plivo_cost + call.sarvam_cost),
+    totalCost: (
+      <span className="flex items-center justify-end gap-2">
+        {formatCallCost(call.plivo_cost + call.sarvam_cost)}
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+      </span>
+    ),
   };
   return (
     <tr
@@ -2032,7 +2090,25 @@ function AttemptCard({
 }) {
   const [showTranscript, setShowTranscript] = useState(false);
   const transcript = a.transcript ?? [];
-  const whatsappMessages = a.whatsapp_messages ?? [];
+  const embeddedWhatsAppMessages = a.whatsapp_messages ?? [];
+  const whatsappDeliveriesQuery = useQuery({
+    queryKey: ["whatsapp-deliveries", "recent"],
+    queryFn: () => listWhatsAppDeliveries({ limit: 500 }),
+    enabled: embeddedWhatsAppMessages.length === 0,
+    retry: false,
+  });
+  const whatsappMessages = embeddedWhatsAppMessages.length > 0
+    ? embeddedWhatsAppMessages
+    : (whatsappDeliveriesQuery.data ?? [])
+        .filter((delivery) => delivery.attempt_id === a.attempt_id)
+        .map((delivery) => ({
+          id: delivery.id,
+          message_name: delivery.message_name,
+          status: delivery.status,
+          sent_at: delivery.sent_at ?? delivery.accepted_at,
+          delivered_at: delivery.delivered_at,
+          read_at: delivery.read_at,
+        }));
   const transferred = ["completed", "success", "answered", "transferred"].includes((a.transfer_status ?? "").toLowerCase());
   const plivoCost = a.plivo.cost_inr;
   const aiCost = a.sarvam?.total_cost_inr ?? 0;
@@ -2054,18 +2130,22 @@ function AttemptCard({
         <section className="space-y-3">
           <h4 className="eyebrow">WhatsApp messages sent</h4>
           {whatsappMessages.length === 0 ? (
-            <p className="rounded-md bg-raised px-4 py-4 text-sm text-muted">No WhatsApp messages sent for this attempt.</p>
+            <p className="rounded-md bg-raised px-4 py-4 text-sm text-muted">
+              {whatsappDeliveriesQuery.isLoading
+                ? "Loading WhatsApp message details…"
+                : whatsappDeliveriesQuery.isError
+                  ? "Could not load WhatsApp message details."
+                  : "No WhatsApp messages sent for this attempt."}
+            </p>
           ) : (
             whatsappMessages.map((message) => (
               <article key={message.id} className="rounded-lg border border-hairline bg-surface p-4">
                 <DetailList
                   columns={3}
-                  mobileTwoColumns={mobileTwoColumns}
                   items={[
                     { label: "Message", value: message.message_name || "WhatsApp message", wide: (message.message_name?.length ?? 0) > 24 },
                     { label: "Status", value: message.status ? <StatusBadge status={message.status} /> : "Not available" },
                     { label: "Delivered at", value: formatDateWithSeconds(message.delivered_at), wide: formatDateWithSeconds(message.delivered_at).length > 22 },
-                    { label: "Read at", value: formatDateWithSeconds(message.read_at), wide: formatDateWithSeconds(message.read_at).length > 22 },
                   ]}
                 />
               </article>

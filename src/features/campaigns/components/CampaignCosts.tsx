@@ -67,6 +67,8 @@ export default function CampaignCosts({
   summary,
   callsLoading,
   totalPlivoBilling,
+  reportCostBreakdown,
+  reportTotalCost,
   billingLoading,
 }: {
   calls: ScheduledCampaignCall[] | undefined;
@@ -74,6 +76,15 @@ export default function CampaignCosts({
   callsLoading: boolean;
   totalAiCost?: number;
   totalPlivoBilling?: number | string;
+  reportCostBreakdown?: {
+    stt?: number;
+    llm?: number;
+    tts?: number;
+    sarvam_gst?: number;
+    telephony?: number;
+    noise_cancellation?: number;
+  };
+  reportTotalCost?: number;
   billingLoading: boolean;
 }) {
   const costs = useQuery({
@@ -232,10 +243,11 @@ export default function CampaignCosts({
   // Use the API summary values directly.
   const aiCosts = summary?.ai_costs;
 
-  const sttCost = toNum(aiCosts?.stt_cost_inr) ?? 0;
-  const ttsCost = toNum(aiCosts?.tts_cost_inr) ?? 0;
+  const breakdown = reportCostBreakdown;
+  const sttCost = toNum(breakdown?.stt) ?? toNum(aiCosts?.stt_cost_inr) ?? 0;
+  const ttsCost = toNum(breakdown?.tts) ?? toNum(aiCosts?.tts_cost_inr) ?? 0;
 
-  const llmCost = Object.values(aiCosts?.llm_cost_by_provider ?? {}).reduce(
+  const llmCost = toNum(breakdown?.llm) ?? Object.values(aiCosts?.llm_cost_by_provider ?? {}).reduce(
     (total, provider) => {
       // Only INR amounts can be added to the rupee breakdown.
       if (provider.currency !== "INR") return total;
@@ -244,12 +256,15 @@ export default function CampaignCosts({
     0,
   );
 
-  const aiCost = toNum(aiCosts?.total_cost_inr_including_tax) ?? 0;
+  const aiCost = breakdown
+    ? sttCost + llmCost + ttsCost + (toNum(breakdown.sarvam_gst) ?? 0)
+    : toNum(aiCosts?.total_cost_inr_including_tax) ?? 0;
 
   const plivoBilling =
-    toNum(summary?.total_plivo_cost_inr) ?? toNum(totalPlivoBilling) ?? 0;
+    toNum(breakdown?.telephony) ?? toNum(summary?.total_plivo_cost_inr) ?? toNum(totalPlivoBilling) ?? 0;
 
-  const grandTotal = aiCost + plivoBilling;
+  const noiseCancellationCost = toNum(breakdown?.noise_cancellation) ?? 0;
+  const grandTotal = reportTotalCost ?? aiCost + plivoBilling + noiseCancellationCost;
 
   const answeredCalls = summary?.answered_calls ?? 0;
   const talkTime = summary?.total_talk_seconds ?? 0;
@@ -268,7 +283,7 @@ export default function CampaignCosts({
   return (
     <>
       {/* Campaign cost summary */}
-      <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           title="AI cost"
           value={v(rupees(aiCost, 2))}
@@ -279,12 +294,21 @@ export default function CampaignCosts({
         />
 
         <StatCard
-          title="Plivo billing"
+          title="Telephony"
           value={v(rupees(plivoBilling, 2))}
           icon={<PhoneCall />}
           color="amber"
           loading={loading}
-          subtext="Total telephony charges"
+          subtext="Plivo telephony charges"
+        />
+
+        <StatCard
+          title="Noise cancellation"
+          value={v(rupees(noiseCancellationCost, 2))}
+          icon={<IndianRupee />}
+          color="purple"
+          loading={loading}
+          subtext="Additional campaign cost"
         />
 
         <StatCard
@@ -293,7 +317,7 @@ export default function CampaignCosts({
           icon={<IndianRupee />}
           color="sky"
           loading={loading}
-          subtext="AI cost + Plivo billing"
+          subtext="AI + telephony + noise cancellation"
         />
 
         <StatCard
@@ -324,9 +348,18 @@ export default function CampaignCosts({
           llm: llmCost,
           tts: ttsCost,
           aiTotal: aiCost,
+          gst: toNum(breakdown?.sarvam_gst) ?? 0,
         }}
         plivoBilling={plivoBilling}
-        description="Breakdown of this campaign's AI and telephony spending."
+        plivoLabel="Telephony"
+        summaryCaptionParts={[
+          `AI cost ${rupees(aiCost, 2)}`,
+          `Telephony ${rupees(plivoBilling, 2)}`,
+          ...(toNum(breakdown?.noise_cancellation) ? [`Noise cancellation ${rupees(toNum(breakdown?.noise_cancellation), 2)}`] : []),
+        ]}
+        additionalParts={breakdown?.noise_cancellation !== undefined ? [{ key: "noise-cancellation", label: "Noise cancellation", value: breakdown.noise_cancellation }] : []}
+        totalOverride={reportTotalCost}
+        description="Breakdown of this campaign's AI, telephony, and noise cancellation costs."
         trend={trend}
         trendLoading={loading}
       />

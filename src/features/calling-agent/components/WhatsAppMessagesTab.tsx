@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, History, MessageSquare } from "lucide-react";
+import { ArrowLeft, ChevronRight, History, MessageSquare } from "lucide-react";
 
 import {
   getWhatsAppDelivery,
+  getWhatsAppMessage,
   listWhatsAppDeliveries,
+  type WhatsAppMessage,
   type WhatsAppDelivery,
 } from "@/lib/callingAgentApi";
 import { useWhatsAppMessages } from "@/hooks/hooks";
@@ -43,6 +45,16 @@ export default function WhatsAppMessagesTab() {
 
   const [deliveryView, setDeliveryView] = useState<DeliveryView | null>(null);
   const [deliveryId, setDeliveryId] = useState<string | null>(null);
+  const [messageDetailId, setMessageDetailId] = useState<string | null>(null);
+  const messageDetail = useQuery({
+    queryKey: ["whatsapp-message", messageDetailId],
+    queryFn: () => {
+      if (!messageDetailId) throw new Error("Select a WhatsApp message first.");
+      return getWhatsAppMessage(messageDetailId);
+    },
+    enabled: Boolean(messageDetailId),
+    retry: false,
+  });
   const deliveries = useQuery({
     queryKey: ["whatsapp-deliveries", deliveryView],
     queryFn: () =>
@@ -74,6 +86,14 @@ export default function WhatsAppMessagesTab() {
     setDeliveryView({ kind: "all" });
     setDeliveryId(null);
     setApiRequestInUrl({ method: "GET", endpoint: "/api/whatsapp-messages/deliveries?limit=100" });
+  };
+  const openMessageDetails = (id: string) => {
+    setMessageDetailId(id);
+    setApiRequestInUrl({ method: "GET", endpoint: `/api/whatsapp-messages/${encodeURIComponent(id)}` });
+  };
+  const closeMessageDetails = () => {
+    setMessageDetailId(null);
+    setApiRequestInUrl(null);
   };
   const openDeliveryDetails = (id: string) => {
     setDeliveryId(id);
@@ -132,15 +152,43 @@ export default function WhatsAppMessagesTab() {
         ) : (
           <>
             <div className="no-scrollbar max-h-[480px] overflow-y-auto overscroll-contain md:max-h-[340px]">
-              <Table head={TEMPLATE_COLUMNS.map((column) => column.label)} columns={TEMPLATE_COLUMNS} label="WhatsApp messages" className="blue-table">
+              <Table
+                head={TEMPLATE_COLUMNS.map((column) => column.label)}
+                columns={TEMPLATE_COLUMNS}
+                label="WhatsApp messages"
+                className="blue-table"
+                mobileItems={pagination.pageItems.map((message) => ({
+                  id: message.id,
+                  avatar: message.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join(""),
+                  title: message.name,
+                  subtitle: message.template_id,
+                  details: [{ label: "Updated", value: message.updated_at ? formatDate(message.updated_at) : "-" }],
+                  actions: [{ label: "View details", onClick: () => openMessageDetails(message.id) }],
+                }))}
+              >
                 {pagination.pageItems.map((m) => (
-                  <tr key={m.id}>
+                  <tr
+                    key={m.id}
+                    tabIndex={0}
+                    aria-label={`View ${m.name} details`}
+                    onClick={() => openMessageDetails(m.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openMessageDetails(m.id);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                  >
                     <td className="px-4 py-3 font-medium text-heading">{m.name}</td>
                     <td className="px-4 py-3 text-body">{m.template_id}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted">
-                      {m.updated_at
-                        ? new Date(m.updated_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })
-                        : "-"}
+                      <span className="flex items-center justify-between gap-3">
+                        <span>{m.updated_at
+                          ? new Date(m.updated_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })
+                          : "-"}</span>
+                        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -150,6 +198,23 @@ export default function WhatsAppMessagesTab() {
           </>
         )}
       </div>
+
+      {messageDetailId && (
+        <Drawer
+          title="WhatsApp message details"
+          description="Template details for the selected message."
+          onClose={closeMessageDetails}
+          wide
+        >
+          <SkeletonBoundary loading={messageDetail.isLoading} skeleton={<DeliveryDetailSkeleton />}>
+            {messageDetail.isError ? (
+              <ErrorState title="Couldn't load WhatsApp message" message={errorMessage(messageDetail.error)} onRetry={() => void messageDetail.refetch()} />
+            ) : messageDetail.data ? (
+              <WhatsAppMessageDetails message={messageDetail.data} />
+            ) : null}
+          </SkeletonBoundary>
+        </Drawer>
+      )}
 
       {deliveryView && (
         <Drawer
@@ -210,6 +275,33 @@ export default function WhatsAppMessagesTab() {
         </Drawer>
       )}
     </section>
+  );
+}
+
+function WhatsAppMessageDetails({ message }: { message: WhatsAppMessage }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium text-heading">{message.name}</h3>
+        {message.status && <span className="text-sm text-muted">{message.status}</span>}
+      </div>
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <DeliveryField label="ID" value={message.id} />
+        <DeliveryField label="Template ID" value={message.template_id} />
+        <DeliveryField label="Owner user ID" value={message.owner_user_id ?? "-"} />
+        <DeliveryField label="Submitted by email" value={message.submitted_by_email ?? "-"} />
+        <DeliveryField label="Created" value={formatDate(message.created_at)} />
+        <DeliveryField label="Updated" value={formatDate(message.updated_at)} />
+      </dl>
+      <div className="border-t border-hairline pt-4">
+        <p className="text-xs text-muted">Content</p>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-heading">{message.content}</p>
+      </div>
+      <div className="border-t border-hairline pt-4">
+        <p className="text-xs text-muted">Admin note</p>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-heading">{message.admin_note || "-"}</p>
+      </div>
+    </div>
   );
 }
 
