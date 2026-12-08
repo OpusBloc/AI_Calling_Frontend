@@ -50,12 +50,12 @@ export default function AgentPromptTab({
                     aria-label={`Go to section ${index + 1}`}
                     aria-current={current ? "step" : undefined}
                     onClick={() => goToPromptIndex(index)}
-                    className={`h-1.5 w-5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 ${completed ? "bg-[#2f5bea]" : "bg-[#dfe4ef]"}`}
+                    className={`h-1.5 w-5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f5bea] focus-visible:ring-offset-2 ${completed ? "bg-[#2f5bea]" : "bg-hairline"}`}
                   />
                 );
               })}
             </div>
-            <span className="text-xs font-medium text-[#566079]" aria-live="polite">
+              <span className="text-xs font-medium text-muted" aria-live="polite">
               Prompt section {promptIndex + 1} of {AGENT_PARTS.length}
             </span>
           </div>
@@ -80,7 +80,7 @@ export default function AgentPromptTab({
             Next section <ArrowRight size={14} strokeWidth={2.2} />
           </button>
       </nav>
-      <section className="overflow-hidden rounded-2xl border border-[#dfe4ef] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-hairline bg-surface">
         <div className="p-5 sm:p-6">
           <AgentPartEditor
             key={promptPart}

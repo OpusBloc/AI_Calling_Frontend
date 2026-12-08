@@ -44,7 +44,7 @@ export default function CallingAgentPage() {
   const [testing, setTesting] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-6">
       {testing && <TestCallDrawer onClose={() => setTesting(false)} />}
       <div>
         <Suspense fallback={<CallingAgentSkeleton />}>

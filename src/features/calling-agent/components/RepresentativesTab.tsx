@@ -173,7 +173,12 @@ export default function RepresentativesTab() {
               ))}
             </Table>
             </div>
-            <Pagination {...pagination} noun="transfer agents" />
+            <Pagination
+              {...pagination}
+              noun="transfer agents"
+              showRowsSelector={filteredReps.length > 10}
+              showRangeLabel={filteredReps.length > 10}
+            />
           </>
         ) : null}
       </div>

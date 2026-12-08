@@ -114,7 +114,7 @@ function DashboardPageContent() {
             subtext={liveCallsAllocation.data
               ? `Allocation ${liveCallsAllocation.data.allocation} · Remaining ${Math.max(0, liveCallsAllocation.data.remaining)}`
               : "Live call slots currently reserved"}
-            color="orange"
+            color="blue"
             loading={liveCallsAllocation.isLoading || liveCallsAllocation.data === undefined}
             error={liveCallsAllocation.isError}
             onRetry={() => void liveCallsAllocation.refetch()}
@@ -220,7 +220,7 @@ function DashboardPageContent() {
             onPageChange={recentPagination.setPage}
             onPageSizeChange={recentPagination.setPageSize}
             bordered={false}
-            className="px-0 py-0"
+            className="recent-campaign-pagination px-0 py-0"
           />
         )}
 

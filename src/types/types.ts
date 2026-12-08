@@ -155,6 +155,9 @@ export interface CampaignCallSummary {
 /** GET /campaigns/{id}/calls -> summary.ai_costs */
 export interface AiCostsSummary {
   attempts_with_costs?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
   stt_cost_inr?: number;
   tts_cost_inr?: number;
   subtotal_cost_inr?: number;
@@ -174,6 +177,8 @@ export interface CampaignCallsSummary {
   queued_calls: number;
   failed_calls: number;
   answered_calls: number;
+  billed_seconds?: number;
+  billed_minutes?: number;
   total_talk_seconds: number;
   total_talk_minutes: number;
   total_plivo_cost_inr: number;
@@ -228,6 +233,20 @@ export interface CampaignReport {
         telephony?: number;
         noise_cancellation?: number;
       };
+      usage?: {
+        billed_seconds?: number;
+        billed_minutes?: number;
+        attempts?: number;
+        connected_calls?: number;
+        calls_costed?: number;
+        talk_seconds?: number;
+        talk_minutes?: number;
+        stt_seconds?: number;
+        tts_chars?: number;
+        prompt_tokens?: number;
+        cached_tokens?: number;
+        completion_tokens?: number;
+      };
     };
     total_run_seconds: number;
     total_run_minutes: number;
@@ -274,6 +293,14 @@ export interface CampaignCallDetailAttempt {
     turns: number | null;
     tts_chars: number | null;
     total_chars: number | null;
+  } | null;
+  usage?: {
+    prompt_tokens?: number | null;
+    cached_tokens?: number | null;
+    completion_tokens?: number | null;
+    tts_chars?: number | null;
+    stt_seconds?: number | null;
+    llm_models?: string[];
   } | null;
   recording_url: string | null;
   transfer_status: string | null;

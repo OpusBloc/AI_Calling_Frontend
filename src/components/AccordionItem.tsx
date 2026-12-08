@@ -25,7 +25,7 @@ export type AccordionItemConfig = {
 export function AccordionItem({ item, open, onToggle }: { item: AccordionItemConfig; open: boolean; onToggle: () => void }) {
   const panelId = `accordion-panel-${item.id}`;
   return (
-    <article className="overflow-hidden rounded-lg border border-hairline bg-surface">
+    <article className="overflow-hidden rounded-lg border border-hairline bg-transparent">
       <div className="flex min-h-[56px] items-center gap-2 p-3">
         <button
           type="button"

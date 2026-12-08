@@ -86,6 +86,7 @@ import {
   formatDate,
   formatDuration,
   formatMoney,
+  getPageSizes,
   humanize,
   useTabParam,
 } from "@/components/ui";
@@ -94,7 +95,6 @@ import { CALL_COLUMNS } from "@/components/skeletons/table-columns";
 
 const OUTCOMES: CallOutcome[] = ["completed", "no_answer", "not_connected", "busy", "failed", "hung_up", "cancelled"];
 const CALL_HEAD = CALL_COLUMNS.map((column) => column.label);
-const CALL_PAGE_SIZES = [10];
 const formatCallCost = (amount: number) => `₹${formatMoney(amount, 2)}`;
 const formatCallbackAtIST = (value: string | null | undefined) => {
   if (!value) return "-";
@@ -345,6 +345,8 @@ function CampaignDetails() {
               callsLoading={costCalls.isLoading}
               totalAiCost={getCampaignAiCost(report.data)}
               totalPlivoBilling={report.data?.summary.total_billing}
+              billedSeconds={report.data?.summary.cost_breakdown?.usage?.billed_seconds}
+              billedMinutes={report.data?.summary.cost_breakdown?.usage?.billed_minutes}
               reportCostBreakdown={report.data?.summary.cost_breakdown?.parts}
               reportTotalCost={report.data?.summary.total_cost}
               billingLoading={report.isLoading}
@@ -595,7 +597,7 @@ function CampaignClassificationChart({ campaignId, agentId }: { campaignId: stri
       </div>
     </Card>
     {detailsOpen && selected && (
-      <Drawer wide title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
+      <Drawer full offsetSidebar title={selected.name === "Unclassified" ? "Unclassified calls" : selected.name.replaceAll("_", " ")} onClose={() => setDetailsOpen(false)}>
         {selected.id ? (
           <CampaignClassificationCalls
             campaignId={campaignId}
@@ -866,7 +868,7 @@ function ClassificationCallsPanel({
                 event.stopPropagation();
                 setStatusMenuOpen((open) => !open);
               }}
-              className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-md border border-gray-300 px-3 text-sm font-normal text-gray-700 hover:border-gray-400 sm:w-auto"
+              className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-md border border-gray-300 px-3 text-sm font-normal text-gray-700 hover:border-gray-400 dark:text-white sm:w-44"
             >
               <span>Status: {status ? status.replaceAll("_", " ") : "All"}</span>
               <ChevronDown size={14} aria-hidden="true" />
@@ -879,7 +881,7 @@ function ClassificationCallsPanel({
                   role="listbox"
                   aria-label="Filter by status"
                   style={{ position: "fixed", left: statusMenuAnchor.left, top: statusMenuAnchor.top }}
-                  className="fixed z-[70] max-h-60 min-w-40 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-md dark:bg-slate-900"
+                  className="fixed z-[70] max-h-60 min-w-40 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-md dark:border-blue-700 dark:bg-blue-900"
                 >
                   {[{ value: "", label: "All" }, ...statusOptions.map((option) => ({ value: option, label: option.replaceAll("_", " ") }))].map((option) => {
                     const selected = status === option.value;
@@ -894,7 +896,7 @@ function ClassificationCallsPanel({
                           onStatusChange?.(option.value);
                           setStatusMenuOpen(false);
                         }}
-                        className={`flex w-full items-center justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-left text-xs text-gray-700 hover:text-black ${selected ? "font-medium" : "font-normal"}`}
+                        className={`flex w-full items-center justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-left text-xs text-gray-700 hover:text-black dark:text-white dark:hover:bg-black dark:hover:text-white ${selected ? "font-medium" : "font-normal"}`}
                       >
                         <span>{option.label}</span>
                         {selected && <Check size={14} aria-hidden="true" />}
@@ -989,7 +991,7 @@ function ClassificationCallsPanel({
                 <label className="flex items-center gap-2">
                   <span>Rows</span>
                   <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                    {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                    {getPageSizes(total).map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                 </label>
               </div>
@@ -1212,22 +1214,22 @@ function Overview({
 }) {
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   const s = report?.summary;
-  const v = (n: React.ReactNode) => (loading || !s ? "-" : n);
+  const v = (n: React.ReactNode) => (n == null || n === "-" ? 0 : n);
   const pct = (n: number) => (s && s.total_calls ? ` · ${Math.round((n / s.total_calls) * 100)}%` : "");
   const totalCampaignCost = s?.total_cost;
-  const c = (n: React.ReactNode) => (callsLoading || callsSummary === undefined ? "-" : n);
+  const c = (n: React.ReactNode) => (n == null || n === "-" ? 0 : n);
   return (
     <>
       <div className="campaign-detail-stat-cards grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard title="Leads to call" value={v(s?.total_calls)} icon={<PhoneCall />} color="blue" loading={loading} subtext={s ? `${s.queued_calls} still queued` : undefined} />
         <StatCard title="Calls made" value={c(callsSummary?.total_calls_made)} icon={<PhoneCall />} color="pink" loading={callsLoading || callsSummary === undefined} subtext="Across all attempts" />
+        <StatCard title="Live calls right now" value={callsSummary?.live_calls ?? 0} icon={<Radio />} color="amber" loading={callsLoading || callsSummary === undefined} subtext="Currently in progress" />
         <StatCard title="Answered" value={v(s?.answered_calls)} icon={<CheckCircle2 />} color="emerald" loading={loading} subtext={s ? `Completed or hung up${pct(s.answered_calls)}` : undefined} />
         <StatCard title="Transferred" value={v(s?.transferred_calls)} icon={<PhoneForwarded />} color="purple" loading={loading} subtext={s ? `To transfer agent${pct(s.transferred_calls)}` : undefined} />
         <StatCard title="Not reached" value={v(s?.failed_calls)} icon={<PhoneOff />} color="red" loading={loading} subtext={s ? `Failed or no answer${pct(s.failed_calls)}` : undefined} />
-        <StatCard title="Live right now" value={v(s?.live_calls)} icon={<Radio />} color="orange" loading={loading} subtext="Dialing or talking" />
-        <StatCard title="Max live calls" value={maxLiveCalls ?? "-"} icon={<Radio />} color="amber" loading={maxLiveCallsLoading} subtext="Campaign concurrency cap" />
+        <StatCard title="Max live calls" value={maxLiveCalls ?? 0} icon={<Radio />} color="amber" loading={maxLiveCallsLoading} subtext="Campaign concurrency cap" />
         <StatCard title="Talk time" value={v(formatDuration(s?.total_call_seconds))} icon={<Clock />} color="violet" loading={loading} subtext={s ? `${s.total_call_minutes} min total` : undefined} />
-        <StatCard title="Total campaign cost" value={v(totalCampaignCost === undefined ? "-" : formatMoney(totalCampaignCost, 2))} icon={<IndianRupee />} color="sky" loading={loading} subtext="AI cost + Plivo billing" />
+        <StatCard title="Total campaign cost" value={v(formatMoney(totalCampaignCost, 2))} icon={<IndianRupee />} color="sky" loading={loading} subtext="AI cost + Plivo billing" />
         <StatCard title="Running for" value={v(formatDuration(s?.total_run_seconds))} icon={<Timer />} color="indigo" loading={loading} subtext="Since the campaign started" />
       </div>
 
@@ -1493,7 +1495,19 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
     );
   };
   const head = CALL_COLUMNS.map((column) => {
-    if (!column.sortKey) return column.label;
+    if (!column.sortKey) {
+      return (
+        <span
+          key={column.key}
+          className={clsx(
+            "inline-flex w-full items-center gap-1 whitespace-nowrap rounded px-3 py-0 text-[11px] font-medium tracking-[0.08em] text-muted",
+            column.align === "right" ? "justify-end text-right" : "justify-start text-left",
+          )}
+        >
+          {column.label}
+        </span>
+      );
+    }
     const key = column.sortKey as SortKey;
     return (
       <SortHead
@@ -1705,9 +1719,10 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
             <Table
               bare
               className={clsx("blue-table campaign-calls-table", filter !== "callbacks" && "campaign-call-summary-table")}
+              headRowClassName={filter === "callbacks" ? undefined : "h-12"}
               headClassNames={filter === "callbacks"
                 ? callbackHead.map((_, index) => clsx(index >= 5 ? "p-0 text-right" : "px-3 py-2 text-left"))
-                : CALL_COLUMNS.map((column) => clsx(column.sortKey ? "p-0" : "px-3 py-2", column.align === "right" ? "text-right" : "text-left"))}
+                : CALL_COLUMNS.map(() => "align-middle py-3")}
               head={filter === "callbacks" ? callbackHead : head}
               columns={filter === "callbacks" ? [
                 { label: "Lead", width: "16%" }, { label: "Phone", width: "12%" }, { label: "Callback at", width: "17%" },
@@ -1802,7 +1817,7 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
             <label className="flex items-center gap-2">
               <span>Rows</span>
               <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                {getPageSizes(callbackItems.length).map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
@@ -1821,7 +1836,7 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
             <label className="flex items-center gap-2">
               <span>Rows</span>
               <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm text-heading">
-                {CALL_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                {getPageSizes(pagination.total).map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
@@ -1875,7 +1890,7 @@ function SortHead({
       aria-label={`Sort by ${label}: ${!active ? "normal" : dir === "asc" ? "low to high" : "high to low"}`}
       onClick={onClick}
       className={clsx(
-        "inline-flex w-full items-center gap-1 whitespace-nowrap rounded px-3 py-2 text-[11px] font-medium tracking-[0.08em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "inline-flex w-full items-center gap-1 whitespace-nowrap rounded px-3 py-0 text-[11px] font-medium tracking-[0.08em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         textAlign === "right" ? "justify-end text-right" : "justify-start text-left",
         active ? "text-heading" : "text-muted hover:text-heading",
       )}

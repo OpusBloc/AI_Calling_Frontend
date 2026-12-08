@@ -192,7 +192,7 @@ export default function CampaignsTab() {
         onPageChange={pagination.setPage}
         onPageSizeChange={pagination.setPageSize}
         bordered={false}
-        className="mt-2"
+        className="campaign-list-pagination mt-2"
       />
     </section>
   );
