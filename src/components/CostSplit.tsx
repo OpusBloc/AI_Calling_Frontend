@@ -29,6 +29,8 @@
     models?: { stt?: string; llm?: string; tts?: string };
   };
 
+  export type CostAdditionalPart = { key: string; label: string; value: number };
+
   type Part = { key: string; label: string; detail?: string; value: number; color: string };
 
   /* ----------------------------- Semi-circle chart ---------------------------- */
@@ -79,6 +81,7 @@
     grandTotal,
     totalLabel,
     caption,
+    captionLines,
     active,
     setActive,
   }: {
@@ -86,6 +89,7 @@
     grandTotal: number;
     totalLabel: string;
     caption?: string;
+    captionLines?: string[];
     active: string | null;
     setActive: (k: string | null) => void;
   }) {
@@ -233,7 +237,11 @@ if (
           <g pointerEvents="none">
             <text x={CX} y={CY - 66} textAnchor="middle" fontSize="13" className="fill-current text-muted">{totalLabel}</text>
             <text x={CX} y={CY - 30} textAnchor="middle" fontSize="32" fontWeight="600" className="dashboard-cost-donut-total fill-current text-heading">{rupees(grandTotal, 2)}</text>
-            <text x={CX} y={CY - 8} textAnchor="middle" fontSize="11" className="fill-current text-muted">{caption}</text>
+            {captionLines?.length ? (
+              <text x={CX} y={CY - 20} textAnchor="middle" fontSize="9" className="fill-current text-muted">
+                {captionLines.map((line, index) => <tspan key={line} x={CX} dy={index === 0 ? 0 : 12}>{line}</tspan>)}
+              </text>
+            ) : <text x={CX} y={CY - 8} textAnchor="middle" fontSize="11" className="fill-current text-muted">{caption}</text>}
           </g>
         </svg>
 
@@ -288,16 +296,18 @@ if (
     return d;
   }
 
-  function TrendChart({ data }: { data: CostTrendPoint[] }) {
+  function TrendChart({ data, campaignTotal }: { data: CostTrendPoint[]; campaignTotal?: number }) {
     const gid = useId().replace(/:/g, "");
     const [mode, setMode] = useState<"cumulative" | "daily">("cumulative");
     const [hover, setHover] = useState<number | null>(null);
 
     let run = 0;
-    const series = data.map((d) => {
-      run += d.cost;
-      return { date: d.date, value: mode === "cumulative" ? run : d.cost };
-    });
+    const series = campaignTotal !== undefined
+      ? [{ date: "Total", value: campaignTotal }]
+      : data.map((d) => {
+          run += d.cost;
+          return { date: d.date, value: mode === "cumulative" ? run : d.cost };
+        });
 
     const maximum = Math.max(...series.map((s) => s.value), 0);
     const top = maximum > 0 ? maximum * 1.2 : 4;
@@ -322,13 +332,17 @@ if (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-10 items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-heading">Cost trend</h3>
-          <SegmentedTabs
-            ariaLabel="Trend type"
-            variant="segmented"
-            activeId={mode}
-            onChange={(id) => setMode(id as "cumulative" | "daily")}
-            items={[{ id: "cumulative", label: "Cumulative" }, { id: "daily", label: "Daily" }]}
-          />
+          <div className="flex min-w-0 items-center gap-3">
+            {campaignTotal === undefined ? (
+              <SegmentedTabs
+                ariaLabel="Trend type"
+                variant="segmented"
+                activeId={mode}
+                onChange={(id) => setMode(id as "cumulative" | "daily")}
+                items={[{ id: "cumulative", label: "Cumulative" }, { id: "daily", label: "Daily" }]}
+              />
+            ) : null}
+          </div>
         </div>
 
         <div className="relative h-[220px] min-h-0 w-full lg:h-[270px] 2xl:h-[320px]">
@@ -445,6 +459,9 @@ if (
     trendLoading,
     stackUntil2xl = false,
     campaignEmptyState = false,
+    additionalParts = [],
+    plivoLabel = "Plivo billing",
+    summaryCaptionParts,
   }: {
     parts?: CostParts;
     summaryData?: CallCostSummary;
@@ -459,6 +476,9 @@ if (
     trendLoading?: boolean;
     stackUntil2xl?: boolean;
     campaignEmptyState?: boolean;
+    additionalParts?: CostAdditionalPart[];
+    plivoLabel?: string;
+    summaryCaptionParts?: string[];
   }) {
     const [active, setActive] = useState<string | null>(null);
 
@@ -511,19 +531,22 @@ if (
       ...(hasPlivoBilling
         ? [{
             key: "plivo",
-            label: "Plivo billing",
+            label: plivoLabel,
             detail: billedAttempts === undefined ? "Telephony charges" : `${billedAttempts.toLocaleString()} billed attempts`,
             value: plivoTotal,
             color: "var(--series-5, var(--accent))",
           }]
         : []),
+      ...additionalParts
+        .filter((part) => part.value > 0)
+        .map((part) => ({ ...part, detail: undefined, color: "var(--series-4, var(--accent))" })),
     ];
 
-    const grandTotal = summaryData?.grand_total?.INR ?? totalOverride ?? aiTotal + plivoTotal;
+    const grandTotal = totalOverride ?? summaryData?.grand_total?.INR ?? aiTotal + plivoTotal;
     const centerLabel = totalLabel ?? (hasPlivoBilling ? "Total campaign cost" : "Total AI cost");
     const centerCaption =
       summaryCaption ??
-      (hasPlivoBilling ? `AI cost ${rupees(aiTotal, 2)} + Plivo ${rupees(plivoTotal, 2)}` : "Includes the reported AI cost and GST.");
+      (hasPlivoBilling ? `AI cost ${rupees(aiTotal, 2)} + ${plivoLabel.replace(/ billing$/i, "")} ${rupees(plivoTotal, 2)}` : "Includes the reported AI cost and GST.");
 
 
   return (
@@ -565,7 +588,7 @@ if (
             )
           ) : (
             <div className="flex h-[220px] min-h-0 w-full flex-1 items-center justify-center overflow-visible lg:h-[270px] 2xl:h-[320px]">
-              <SemiDonut parts={allParts} grandTotal={grandTotal} totalLabel={centerLabel} caption={centerCaption} active={active} setActive={setActive} />
+              <SemiDonut parts={allParts} grandTotal={grandTotal} totalLabel={centerLabel} caption={centerCaption} captionLines={summaryCaptionParts} active={active} setActive={setActive} />
             </div>
           )}
       </section>
@@ -578,7 +601,7 @@ if (
             <ChartSkeleton height="h-[220px] lg:h-[270px] 2xl:h-[320px]" bare />
           </>
         ) : trend && trend.length > 0 ? (
-            <TrendChart data={trend} />
+            <TrendChart data={trend} campaignTotal={totalOverride} />
         ) : campaignEmptyState ? (
           <BlurredEmptyState
             title="No cost data yet"

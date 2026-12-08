@@ -218,6 +218,17 @@ export interface CampaignReport {
     transferred_calls: number;
     total_call_seconds: number;
     total_billing: number | string;
+    total_cost?: number;
+    cost_breakdown?: {
+      parts?: {
+        stt?: number;
+        llm?: number;
+        tts?: number;
+        sarvam_gst?: number;
+        telephony?: number;
+        noise_cancellation?: number;
+      };
+    };
     total_run_seconds: number;
     total_run_minutes: number;
     total_call_minutes: number;
