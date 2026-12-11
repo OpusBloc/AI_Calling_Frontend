@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import clsx from "clsx";
-import { ChevronDown, CircleAlert, Search, X } from "lucide-react";
+import { ChevronDown, CircleAlert, Loader2, Search, X } from "lucide-react";
 import { ActionProgressSkeleton } from "../skeletons";
 
 /* -------------------------------- Controls -------------------------------- */
@@ -238,6 +238,7 @@ export function SearchInput({
   placeholder = "Search…",
   label,
   className,
+  loading = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -245,6 +246,7 @@ export function SearchInput({
   /** Accessible name; defaults to the placeholder */
   label?: string;
   className?: string;
+  loading?: boolean;
 }) {
   return (
     <div className={clsx("glow-field relative", className)}>
@@ -259,17 +261,20 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={label ?? placeholder}
-        className={clsx(inputClass, "h-10 pl-9 pr-9")}
+        className={clsx(inputClass, "h-10 pl-9", loading ? "pr-16" : "pr-9")}
       />
       {value && (
         <button
           type="button"
           aria-label="Clear search"
           onClick={() => onChange("")}
-          className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-heading"
+          className={clsx("absolute top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-heading", loading ? "right-8" : "right-1.5")}
         >
           <X size={14} />
         </button>
+      )}
+      {loading && (
+        <Loader2 size={15} aria-label="Searching" role="status" className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-muted" />
       )}
     </div>
   );

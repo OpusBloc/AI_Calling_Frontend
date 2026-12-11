@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Eye, Pencil, PhoneCall, Plus, X } from "lucide-react";
+import { Check, Eye, Pencil, Plus, X } from "lucide-react";
 
 import { Button, Drawer, ErrorState, getPageSizes } from "@/components/ui";
 import { AccordionList } from "@/components/AccordionList";
@@ -395,14 +395,11 @@ export default function ClassificationsStep({ agentId, items, onChange }: Classi
                       <button
                         type="button"
                         onClick={() => openDetails(c.id)}
-                        aria-label={`View details and calls for ${c.name}`}
-                        title="View details and calls"
+                        aria-label={`View details for ${c.name}`}
+                        title="View details"
                         className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-1 text-[var(--icon-primary)] transition-colors hover:text-[var(--icon-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-1"
                       >
-                        <span className="relative inline-flex">
-                          <Eye size={18} aria-hidden="true" />
-                          <PhoneCall size={11} aria-hidden="true" className="absolute -bottom-1 -right-1 rounded-full bg-[var(--classification-surface)]" />
-                        </span>
+                        <Eye size={18} aria-hidden="true" />
                       </button>
                     )}
                     <button

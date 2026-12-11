@@ -389,8 +389,9 @@ export const PAGE_SIZES = [10, 20, 50] as const;
 
 export function getPageSizes(total: number): number[] {
   if (total <= 10) return [10];
-  const sizes: number[] = PAGE_SIZES.filter((size) => size < total);
-  if (sizes[sizes.length - 1] !== total) sizes.push(total);
+  const maxPageSize = Math.min(total, 200);
+  const sizes: number[] = PAGE_SIZES.filter((size) => size < maxPageSize);
+  if (sizes[sizes.length - 1] !== maxPageSize) sizes.push(maxPageSize);
   return sizes;
 }
 

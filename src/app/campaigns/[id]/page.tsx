@@ -634,6 +634,8 @@ function CampaignClassificationCalls({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
+  const [searchLoading, setSearchLoading] = useState(false);
+  const searchFetchStarted = useRef(false);
   const [status, setStatus] = useState("");
   const calls = useCampaignClassificationCalls(campaignId, classificationId, {
     page,
@@ -641,6 +643,19 @@ function CampaignClassificationCalls({
     search: search.trim() || undefined,
     status: status || undefined,
   });
+  useEffect(() => {
+    if (!searchLoading) return;
+    if (search.trim() && !calls.isPlaceholderData && (calls.data?.calls.length ?? 0) > 0) {
+      searchFetchStarted.current = false;
+      setSearchLoading(false);
+      return;
+    }
+    if (calls.isFetching) searchFetchStarted.current = true;
+    else if (searchFetchStarted.current) {
+      searchFetchStarted.current = false;
+      setSearchLoading(false);
+    }
+  }, [searchLoading, search, calls.data, calls.isPlaceholderData, calls.isFetching]);
 
   return (
     <ClassificationCallsPanel
@@ -649,13 +664,19 @@ function CampaignClassificationCalls({
       data={calls.data}
       totalCalls={totalCalls}
       loading={calls.isLoading}
+      searching={searchLoading}
       error={calls.isError ? calls.error.message : null}
       page={page}
       pageSize={pageSize}
       onPageChange={setPage}
       onPageSizeChange={(value) => { setPageSize(value); setPage(1); }}
       search={search}
-      onSearchChange={(value) => { setSearch(value); setPage(1); }}
+      onSearchChange={(value) => {
+        searchFetchStarted.current = false;
+        setSearchLoading(true);
+        setSearch(value);
+        setPage(1);
+      }}
       status={status}
       onStatusChange={(value) => { setStatus(value); setPage(1); }}
       exportCategoryId={exportCategoryId}
@@ -698,6 +719,7 @@ function ClassificationCallsPanel({
   data,
   totalCalls: fallbackTotal,
   loading,
+  searching = false,
   error,
   page,
   pageSize,
@@ -717,6 +739,7 @@ function ClassificationCallsPanel({
   data: ClassificationCallsResponse | undefined;
   totalCalls: number;
   loading: boolean;
+  searching?: boolean;
   error: string | null;
   page: number;
   pageSize: number;
@@ -855,6 +878,7 @@ function ClassificationCallsPanel({
               }}
               placeholder={serverSearchEnabled ? "Search name or number" : "Search name, number or status"}
               className="w-full"
+              loading={searching}
             />
           </div>
           <div ref={statusMenuRef} className="relative inline-block w-full text-left sm:w-auto">
@@ -920,11 +944,6 @@ function ClassificationCallsPanel({
           <ErrorState message={error} onRetry={onRetry} />
         ) : loading || showCallsSkeleton ? (
           showCallsSkeleton ? <CampaignClassificationSkeleton /> : null
-        ) : calls.length === 0 ? (
-          <EmptyState
-            title={search.trim() ? "No matching calls" : "No calls in this classification"}
-            text={search.trim() ? "Try another name or phone number." : "No call records are available yet."}
-          />
         ) : (
             <div className="blue-fields space-y-3">
             <Table className="blue-table !overflow-visible !rounded-none !border-b-0" headClassNames={["rounded-tl-lg", "", "", "", "rounded-tr-lg"]} head={[
@@ -942,7 +961,7 @@ function ClassificationCallsPanel({
               "Time",
             ]} label={`${title} calls`} mobileItems={mobileCallItems}>
               {visibleCalls.length === 0 ? (
-                <TableMessage cols={5}>No calls match your search.</TableMessage>
+                <TableMessage cols={5}>{search.trim() ? "No calls match your search." : "No call records are available."}</TableMessage>
               ) : visibleCalls.map((call, index) => (
                 <tr
                   key={call.call_uuid ?? call.attempt_id ?? `${page}-${index}`}
