@@ -241,6 +241,12 @@ export const scheduleCampaign = (id: string) =>
 export const getCampaignCalls = (id: string) =>
   api<CampaignCallsResponse>(`/campaigns/${encodeURIComponent(id)}/calls`);
 
+export const exportCampaignNotCalled = (id: string, includeRetries = true) =>
+  api<Response>(
+    `/campaigns/${encodeURIComponent(id)}/not-called/export${includeRetries ? "" : "?include_retries=false"}`,
+    { responseType: "response", notifyError: false },
+  );
+
 export const getCampaignCallbacks = (id: string) =>
   api<CampaignCallbacksResponse>(`/campaigns/${encodeURIComponent(id)}/callbacks`);
 

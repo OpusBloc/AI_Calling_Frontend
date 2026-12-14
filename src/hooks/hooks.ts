@@ -101,7 +101,7 @@ export const useCampaignCalls = (id: string, enabled = true) =>
     queryKey: [...CAMPAIGN_CALLS_KEY, id],
     queryFn: () => getCampaignCalls(id),
     enabled: Boolean(id) && enabled,
-    refetchInterval: enabled ? 10_000 : false,
+    refetchInterval: enabled ? 60_000 : false,
     retry: false,
   });
 
