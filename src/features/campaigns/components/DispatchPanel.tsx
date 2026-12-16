@@ -19,7 +19,7 @@ export function useCampaignDispatch(campaignId: string) {
     queryFn: () => getCampaignDispatch(campaignId),
     retry: false,
     refetchOnWindowFocus: true,
-    refetchInterval: (q) => (q.state.data?.enabled ? 10_000 : false),
+    refetchInterval: (q) => (q.state.data?.enabled ? 60_000 : false),
   });
 }
 

@@ -36,7 +36,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { deleteCampaign, getCampaignCallDetail } from "@/lib/api";
+import { deleteCampaign, exportCampaignNotCalled, getCampaignCallDetail, updateCampaign } from "@/lib/api";
 import type { CampaignCallDetailAttempt, CampaignCallSummary, CampaignCallsResponse, CampaignCallbacksResponse, CampaignCallsSummary, CallOutcome, Campaign, CampaignReport, PlivoPool } from "@/types/types";
 import {
   useAgents,
@@ -205,6 +205,24 @@ function CampaignDetails() {
     },
   });
 
+  const finishCampaign = useMutation({
+    mutationFn: (status: "cancelled" | "completed") => updateCampaign(id, { status }),
+    onSuccess: async (_updated, status) => {
+      const campaignName = campaign?.name ?? "Campaign";
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["campaigns"] }),
+        queryClient.invalidateQueries({ queryKey: ["campaign-ids"] }),
+        queryClient.invalidateQueries({ queryKey: ["campaigns", id] }),
+        queryClient.invalidateQueries({ queryKey: ["live-calls-allocation"] }),
+      ]);
+      showSuccessNotification(
+        status === "cancelled" ? `"${campaignName}" was stopped.` : `"${campaignName}" was marked as completed.`,
+        { title: status === "cancelled" ? "Campaign stopped" : "Campaign completed" },
+      );
+    },
+    onError: (error) => showError(error, "Couldn't update the campaign status. Please try again."),
+  });
+
   const backButton = (
     <button
       type="button"
@@ -266,6 +284,21 @@ function CampaignDetails() {
     if (ok) remove.mutate();
   };
 
+  const handleFinish = async (status: "cancelled" | "completed") => {
+    const stop = status === "cancelled";
+    const ok = await confirmDialog({
+      title: stop ? "Stop campaign?" : "Mark campaign as completed?",
+      message: stop
+        ? `"${campaign.name}" will be stopped. This action is final.`
+        : `"${campaign.name}" will be marked as completed. This action is final.`,
+      confirmLabel: stop ? "Stop campaign" : "Mark as completed",
+      tone: stop ? "danger" : "warning",
+    });
+    if (ok) finishCampaign.mutate(status);
+  };
+
+  const canFinish = ["scheduled", "running", "paused"].includes(campaign.status);
+
   // One main action, depending on where the campaign is in its life
   const primary =
     campaign.status === "draft" ? (
@@ -308,6 +341,16 @@ function CampaignDetails() {
             <Button variant="secondary" onClick={handleDelete} loading={remove.isPending} className="btn-red">
               <Trash2 size={16} aria-hidden /> Delete
             </Button>
+            {canFinish && (
+              <>
+                <Button variant="secondary" onClick={() => handleFinish("cancelled")} loading={finishCampaign.isPending} className="btn-red">
+                  <PhoneOff size={16} aria-hidden /> Stop
+                </Button>
+                <Button variant="secondary" onClick={() => handleFinish("completed")} loading={finishCampaign.isPending} className="btn-blue">
+                  <CheckCircle2 size={16} aria-hidden /> Mark as completed
+                </Button>
+              </>
+            )}
             <Button variant="secondary" onClick={() => router.push(`/campaigns/${id}/edit`)} className="btn-blue">
               <Pencil size={16} aria-hidden /> Edit
             </Button>
@@ -1592,6 +1635,7 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
   });
   return (
     <>
+      <NotCalledExportButton campaignId={campaignId} />
       <Card
         flush
         className="blue-fields"
@@ -1883,6 +1927,50 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
       )}
       {openId && <CallDrawer campaignId={campaignId} callId={openId} onClose={closeCall} />}
     </>
+  );
+}
+
+function NotCalledExportButton({ campaignId }: { campaignId: string }) {
+  const [includeRetries, setIncludeRetries] = useState(true);
+  const [exporting, setExporting] = useState(false);
+
+  const handleDownload = async () => {
+    setExporting(true);
+    try {
+      const response = await exportCampaignNotCalled(campaignId, includeRetries);
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const encodedFilename = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      const plainFilename = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+      const filename = encodedFilename
+        ? decodeURIComponent(encodedFilename.trim())
+        : plainFilename?.trim() || `campaign-${campaignId}-not-called.xlsx`;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      showSuccessNotification("The not-called leads file has been downloaded.", { title: "Export complete" });
+    } catch (error) {
+      showError(error, "The not-called leads file could not be downloaded. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      <label className="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={includeRetries} onChange={(event) => setIncludeRetries(event.target.checked)} className="size-4 accent-[var(--accent)]" />
+        Include leads awaiting retry
+      </label>
+      <Button variant="secondary" className="btn-blue" onClick={handleDownload} loading={exporting}>
+        {!exporting && <Download size={16} aria-hidden />} Download not-called leads
+      </Button>
+    </div>
   );
 }
 
