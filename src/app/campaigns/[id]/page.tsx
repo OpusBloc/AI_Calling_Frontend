@@ -2133,6 +2133,7 @@ function CallDrawer({
           <DetailList
             columns={3}
             items={[
+              { label: "Lead phone", value: <span className="tnum">{callDetail.phone || "-"}</span> },
               { label: "Attempts", value: <span className="tnum">{callDetail.attempt_count} of {callDetail.max_attempts}</span> },
               { label: "Scheduled_At", value: formatDateWithSeconds(callDetail.scheduled_at) },
               { label: "Called from", value: <span className="tnum">{callDetail.caller_number ?? "-"}</span> },
