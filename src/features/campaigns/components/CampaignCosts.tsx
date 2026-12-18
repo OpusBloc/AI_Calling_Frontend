@@ -345,12 +345,13 @@ export default function CampaignCosts({
         />
 
         <StatCard
-          title="Billed duration"
+          title="Total charged time"
           value={v(formatDuration(billedDurationSeconds))}
           icon={<Clock />}
           color="orange"
           loading={billingLoading}
-          subtext={`${billedSecondsValue?.toLocaleString() ?? "-"} sec · ${billedMinutesValue?.toLocaleString(undefined, { maximumFractionDigits: 2 }) ?? "-"} min`}
+          subtext={`Total call time you pay for · ${billedMinutesValue?.toLocaleString(undefined, { maximumFractionDigits: 2 }) ?? "-"} min`}
+          wrapSubtext
         />
 
       </div>
