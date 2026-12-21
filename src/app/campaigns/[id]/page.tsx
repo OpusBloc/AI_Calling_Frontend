@@ -36,7 +36,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { deleteCampaign, exportCampaignNotCalled, getCampaignCallDetail, updateCampaign } from "@/lib/api";
+import { deleteCampaign, exportCampaignCalls, exportCampaignNotCalled, getCampaignCallDetail, updateCampaign } from "@/lib/api";
 import type { CampaignCallDetailAttempt, CampaignCallSummary, CampaignCallsResponse, CampaignCallbacksResponse, CampaignCallsSummary, CallOutcome, Campaign, CampaignReport, PlivoPool } from "@/types/types";
 import {
   useAgents,
@@ -383,6 +383,7 @@ function CampaignDetails() {
           )}
           {tab === "costs" && (
             <CampaignCosts
+              campaignId={id}
               calls={costCalls.data?.calls}
               summary={costCalls.data?.summary}
               callsLoading={costCalls.isLoading}
@@ -1604,6 +1605,69 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
       );
     }),
   ];
+  const [exportingCalls, setExportingCalls] = useState(false);
+  const exportFilterLabel = filter === "callbacks"
+    ? "callbacks"
+    : filter === "messages:sent"
+      ? "messages-sent"
+      : filter === "transfer:yes"
+        ? "transferred"
+        : statusFilter ?? "all";
+  const exportCalls = async () => {
+    setExportingCalls(true);
+    try {
+      // The backend sheet covers status / transfer filters and one Plivo number. Anything else
+      // it can't reproduce (search, number pools, messages sent, callbacks) is exported from the rows on screen.
+      const serverCanExport = (filter === "all" || filter === "transfer:yes" || Boolean(statusFilter)) && !selectedPool && !term;
+      if (serverCanExport) {
+        const response = await exportCampaignCalls(campaignId, {
+          status: filter === "transfer:yes" ? "transferred" : statusFilter ?? undefined,
+          plivoNumber: callerNumberFilter === "all" ? undefined : callerNumberFilter,
+        });
+        await downloadResponse(response, `campaign-${campaignId}-calls-${exportFilterLabel}.xlsx`);
+      } else if (filter === "callbacks") {
+        downloadCsv(`campaign-${campaignId}-callbacks.csv`, [
+          ["Lead", "Phone", "Callback at", "Caller number", "Status", "Talk time", "Plivo cost (INR)", "AI cost (INR)", "Total cost (INR)"],
+          ...callbackItems.map((callback) => {
+            const call = callbackCallOf(callback);
+            return [
+              callback.lead_name ?? "",
+              callback.phone,
+              formatCallbackAtIST(callback.callback_at),
+              callback.caller_number ?? "",
+              callback.last_outcome ? humanize(callback.last_outcome) : "",
+              call ? formatDuration(call.total_talk_seconds) : "",
+              call ? formatMoney(call.plivo_cost, 2) : "",
+              call ? formatMoney(call.sarvam_cost, 2) : "",
+              call ? formatMoney(call.plivo_cost + call.sarvam_cost, 2) : "",
+            ];
+          }),
+        ]);
+      } else {
+        downloadCsv(`campaign-${campaignId}-calls-${exportFilterLabel}.csv`, [
+          ["Lead", "Phone", "Status", "Transfer", "Initiation time", "Caller number", "Talk time", "Plivo cost (INR)", "AI cost (INR)", "Total cost (INR)"],
+          ...sortedCalls.map((call) => [
+            call.lead_name ?? "",
+            call.phone,
+            humanize(call.status),
+            transferInfo(call).label,
+            formatInitiationTime(initiationTimeOf(call)),
+            callerNumberOf(call) ?? "",
+            formatDuration(call.total_talk_seconds),
+            formatMoney(call.plivo_cost, 2),
+            formatMoney(call.sarvam_cost, 2),
+            formatMoney(call.plivo_cost + call.sarvam_cost, 2),
+          ]),
+        ]);
+      }
+      showSuccessNotification("The calls file has been downloaded.", { title: "Export complete" });
+    } catch (error) {
+      showError(error, "The calls could not be exported. Please try again.");
+    } finally {
+      setExportingCalls(false);
+    }
+  };
+  const exportRowCount = filter === "callbacks" ? callbackItems.length : filteredRowCount;
   const mobileCallItems = pagination.pageItems.map((call) => {
     const totalCost = call.plivo_cost + call.sarvam_cost;
     const avatarSource = call.lead_name?.trim() || call.phone;
@@ -1752,6 +1816,15 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
                   {sort?.dir === "desc" ? "Desc" : "Asc"}
                 </button>
               </div>
+              <Button
+                variant="secondary"
+                className="btn-blue w-full justify-center md:w-auto"
+                onClick={() => void exportCalls()}
+                loading={exportingCalls}
+                disabled={exportRowCount === 0}
+              >
+                {!exportingCalls && <Download size={16} aria-hidden />} Export
+              </Button>
               <span className="ml-auto whitespace-nowrap text-right text-base font-semibold text-blue-600" aria-live="polite">
                 {filter === "callbacks" ? callbackItems.length : filteredRowCount} {((filter === "callbacks" ? callbackItems.length : filteredRowCount) === 1) ? "row" : "rows"}
               </span>
@@ -1930,6 +2003,39 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
   );
 }
 
+function saveBlob(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+/** Save a file response, using the server's Content-Disposition name when it sends one. */
+async function downloadResponse(response: Response, fallbackFilename: string) {
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encodedFilename = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const plainFilename = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+  const filename = encodedFilename
+    ? decodeURIComponent(encodedFilename.trim())
+    : plainFilename?.trim() || fallbackFilename;
+  saveBlob(blob, filename);
+}
+
+/** CSV that Excel opens with the right encoding. Cells that would run as formulas are quoted as text. */
+function downloadCsv(filename: string, rows: string[][]) {
+  const cell = (value: string) => {
+    const safe = /^[=@\t\r]/.test(value) || /^[+-][^\d\s]/.test(value) ? `'${value}` : value;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const text = rows.map((row) => row.map(cell).join(",")).join("\r\n");
+  saveBlob(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }), filename);
+}
+
 function NotCalledExportButton({ campaignId }: { campaignId: string }) {
   const [includeRetries, setIncludeRetries] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -1938,21 +2044,7 @@ function NotCalledExportButton({ campaignId }: { campaignId: string }) {
     setExporting(true);
     try {
       const response = await exportCampaignNotCalled(campaignId, includeRetries);
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const encodedFilename = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-      const plainFilename = disposition.match(/filename="?([^";]+)"?/i)?.[1];
-      const filename = encodedFilename
-        ? decodeURIComponent(encodedFilename.trim())
-        : plainFilename?.trim() || `campaign-${campaignId}-not-called.xlsx`;
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await downloadResponse(response, `campaign-${campaignId}-not-called.xlsx`);
       showSuccessNotification("The not-called leads file has been downloaded.", { title: "Export complete" });
     } catch (error) {
       showError(error, "The not-called leads file could not be downloaded. Please try again.");
