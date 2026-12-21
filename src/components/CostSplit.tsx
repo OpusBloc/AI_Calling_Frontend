@@ -296,13 +296,15 @@ if (
     return d;
   }
 
-  function TrendChart({ data, campaignTotal }: { data: CostTrendPoint[]; campaignTotal?: number }) {
+  function TrendChart({ data, campaignTotal, bars = false }: { data: CostTrendPoint[]; campaignTotal?: number; bars?: boolean }) {
     const gid = useId().replace(/:/g, "");
     const [mode, setMode] = useState<"cumulative" | "daily">("cumulative");
     const [hover, setHover] = useState<number | null>(null);
 
     let run = 0;
-    const series = campaignTotal !== undefined
+    const series = bars
+      ? data.map((d) => ({ date: d.date, value: d.cost }))
+      : campaignTotal !== undefined
       ? [{ date: "Total", value: campaignTotal }]
       : data.map((d) => {
           run += d.cost;
@@ -314,7 +316,13 @@ if (
     const innerW = TW - PAD.l - PAD.r;
     const innerH = TH - PAD.t - PAD.b;
     const base = PAD.t + innerH;
-    const x = (i: number) => PAD.l + (series.length <= 1 ? innerW / 2 : (i / (series.length - 1)) * innerW);
+    // Bars sit in equal bands; the line runs edge to edge.
+    const band = innerW / Math.max(1, series.length);
+    const x = (i: number) => bars
+      ? PAD.l + band * (i + 0.5)
+      : PAD.l + (series.length <= 1 ? innerW / 2 : (i / (series.length - 1)) * innerW);
+    const barWidth = Math.min(48, band * 0.7);
+    const indexAt = (ratio: number) => Math.min(series.length - 1, Math.max(0, bars ? Math.floor(ratio * series.length) : Math.round(ratio * (series.length - 1))));
     const y = (v: number) => PAD.t + innerH - (v / top) * innerH;
     const pts = series.map((s, i) => [x(i), y(s.value)] as [number, number]);
     const line = smooth(pts, PAD.t, base);
@@ -333,7 +341,7 @@ if (
         <div className="flex h-10 items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-heading">Cost trend</h3>
           <div className="flex min-w-0 items-center gap-3">
-            {campaignTotal === undefined ? (
+            {campaignTotal === undefined && !bars ? (
               <SegmentedTabs
                 ariaLabel="Trend type"
                 variant="segmented"
@@ -351,7 +359,7 @@ if (
           className="h-full w-full"
           preserveAspectRatio="none"
           role="img"
-          aria-label={`${mode} cost over ${series.length} days, latest ${rupees(series[series.length - 1]?.value, 2)}`}
+          aria-label={`${bars ? "daily" : mode} cost over ${series.length} days, latest ${rupees(series[series.length - 1]?.value, 2)}`}
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") setHover(null);
           }}
@@ -372,7 +380,19 @@ if (
             </g>
           ))}
 
-          {series.length === 1 ? (
+          {bars ? (
+            series.map((s, i) => (
+              <rect
+                key={s.date + i}
+                x={x(i) - barWidth / 2}
+                y={pts[i][1]}
+                width={barWidth}
+                height={Math.max(0, base - pts[i][1])}
+                rx={Math.min(6, barWidth / 4)}
+                style={{ fill: "var(--series-1)", opacity: hover === null || hover === i ? 1 : 0.45 }}
+              />
+            ))
+          ) : series.length === 1 ? (
             <>
               <rect
                 x={singleBarX}
@@ -401,7 +421,7 @@ if (
             ) : null,
           )}
 
-          {h && (
+          {h && !bars && (
             <g pointerEvents="none">
               <line x1={hx} x2={hx} y1={PAD.t} y2={base} stroke="currentColor" className="text-hairline" />
               <circle cx={hx} cy={hy} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--series-1)" }} />
@@ -417,12 +437,12 @@ if (
             onPointerMove={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
               const ratio = (e.clientX - box.left) / box.width;
-              setHover(Math.min(series.length - 1, Math.max(0, Math.round(ratio * (series.length - 1)))));
+              setHover(indexAt(ratio));
             }}
             onPointerDown={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
               const ratio = (e.clientX - box.left) / box.width;
-              setHover(Math.min(series.length - 1, Math.max(0, Math.round(ratio * (series.length - 1)))));
+              setHover(indexAt(ratio));
             }}
           />
         </svg>
@@ -457,6 +477,7 @@ if (
     description = "",
     trend,
     trendLoading,
+    trendBars = false,
     stackUntil2xl = false,
     campaignEmptyState = false,
     additionalParts = [],
@@ -474,6 +495,8 @@ if (
     description?: string;
     trend?: CostTrendPoint[];
     trendLoading?: boolean;
+    /** Draw the trend as one bar per day instead of a line. */
+    trendBars?: boolean;
     stackUntil2xl?: boolean;
     campaignEmptyState?: boolean;
     additionalParts?: CostAdditionalPart[];
@@ -601,7 +624,7 @@ if (
             <ChartSkeleton height="h-[220px] lg:h-[270px] 2xl:h-[320px]" bare />
           </>
         ) : trend && trend.length > 0 ? (
-            <TrendChart data={trend} campaignTotal={totalOverride} />
+            <TrendChart data={trend} campaignTotal={totalOverride} bars={trendBars} />
         ) : campaignEmptyState ? (
           <BlurredEmptyState
             title="No cost data yet"

@@ -335,6 +335,35 @@ export interface CampaignCallDetail {
   attempts: CampaignCallDetailAttempt[];
 }
 
+/** One cost breakdown from GET /campaigns/{id}/calls-cost (all amounts INR). */
+export interface CampaignCostBreakdown {
+  currency: string;
+  total_cost: number;
+  parts: {
+    stt: number;
+    llm: number;
+    tts: number;
+    sarvam_gst: number;
+    telephony: number;
+    noise_cancellation: number;
+  };
+  usage: {
+    leads: number;
+    attempts: number;
+    connected_calls: number;
+    talk_seconds: number;
+    talk_minutes: number;
+    billed_seconds: number;
+    billed_minutes: number;
+  };
+}
+
+export interface CampaignCallsCostResponse {
+  overall: CampaignCostBreakdown;
+  /** One entry per Indian calendar day (YYYY-MM-DD), oldest first. */
+  by_day: Array<CampaignCostBreakdown & { date: string }>;
+}
+
 /** Dispatch is per campaign: on while the campaign is scheduled or running */
 export interface DispatchStatus {
   campaign_id: string;

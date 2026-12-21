@@ -9,6 +9,7 @@ import type {
   CallOutcomeResult,
   CampaignCallDetail,
   CampaignCallsResponse,
+  CampaignCallsCostResponse,
   CampaignCallbacksResponse,
   // ScheduledCampaignCall,
   CampaignUpdate,
@@ -246,6 +247,24 @@ export const exportCampaignNotCalled = (id: string, includeRetries = true) =>
     `/campaigns/${encodeURIComponent(id)}/not-called/export${includeRetries ? "" : "?include_retries=false"}`,
     { responseType: "response", notifyError: false },
   );
+
+/** Campaign cost for the whole campaign and for each Indian calendar day calls were dialed on (oldest first). */
+export const getCampaignCallsCost = (id: string, plivoNumber?: string) =>
+  api<CampaignCallsCostResponse>(
+    `/campaigns/${encodeURIComponent(id)}/calls-cost${plivoNumber ? `?plivo_number=${encodeURIComponent(plivoNumber)}` : ""}`,
+  );
+
+/** .xlsx of the campaign's calls. `status` is one or more comma-separated call statuses, or "transferred"; empty = every call. */
+export const exportCampaignCalls = (id: string, filters: { status?: string; plivoNumber?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (filters.status) query.set("status", filters.status);
+  if (filters.plivoNumber) query.set("plivo_number", filters.plivoNumber);
+  const qs = query.toString();
+  return api<Response>(
+    `/campaigns/${encodeURIComponent(id)}/calls/export${qs ? `?${qs}` : ""}`,
+    { responseType: "response", notifyError: false },
+  );
+};
 
 export const getCampaignCallbacks = (id: string) =>
   api<CampaignCallbacksResponse>(`/campaigns/${encodeURIComponent(id)}/callbacks`);

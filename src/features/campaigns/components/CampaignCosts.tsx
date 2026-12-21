@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowDownUp, ArrowUp, Clock, IndianRupee, PhoneCall } from "lucide-react";
 
-import { getCallCosts } from "@/lib/api";
+import { getCallCosts, getCampaignCallsCost } from "@/lib/api";
 import type {
   CampaignCallsSummary,
   ScheduledCampaignCall,
@@ -63,6 +63,7 @@ function CostSortHead({
 }
 
 export default function CampaignCosts({
+  campaignId,
   calls,
   summary,
   callsLoading,
@@ -73,6 +74,7 @@ export default function CampaignCosts({
   reportTotalCost,
   billingLoading,
 }: {
+  campaignId: string;
   calls: ScheduledCampaignCall[] | undefined;
   summary?: CampaignCallsSummary;
   callsLoading: boolean;
@@ -94,6 +96,12 @@ export default function CampaignCosts({
   const costs = useQuery({
     queryKey: ["call-costs", "list", 1, RECENT_LIMIT],
     queryFn: () => getCallCosts(1, RECENT_LIMIT),
+    retry: false,
+  });
+  const dailyCost = useQuery({
+    queryKey: ["campaign-calls-cost", campaignId],
+    queryFn: () => getCampaignCallsCost(campaignId),
+    enabled: Boolean(campaignId),
     retry: false,
   });
   const [pageSize, setPageSize] = useState(10);
@@ -150,27 +158,19 @@ export default function CampaignCosts({
     [costs.data, owners],
   );
 
-  const trend = useMemo<CostTrendPoint[]>(() => {
-    const daily = new Map<string, number>();
-    for (const cost of rows) {
-      const timestamp = cost.started_at ?? cost.created_at;
-      const parsed = new Date(timestamp);
-      if (Number.isNaN(parsed.getTime())) continue;
-      const day = parsed.toISOString().slice(0, 10);
-      daily.set(day, (daily.get(day) ?? 0) + (cost.combinedCost ?? cost.total_cost));
-    }
-
-    return [...daily]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([day, cost]) => ({
-        date: new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
+  // Cost trend: one bar per Indian calendar day, from the backend's day-wise breakdown.
+  const trend = useMemo<CostTrendPoint[]>(
+    () =>
+      (dailyCost.data?.by_day ?? []).map((day) => ({
+        date: new Date(`${day.date}T00:00:00Z`).toLocaleDateString(undefined, {
           month: "short",
           day: "numeric",
           timeZone: "UTC",
         }),
-        cost,
-      }));
-  }, [rows]);
+        cost: day.total_cost,
+      })),
+    [dailyCost.data],
+  );
 
   const sortedRows = useMemo(() => {
     if (!sort) return rows;
@@ -378,7 +378,8 @@ export default function CampaignCosts({
         totalOverride={reportTotalCost}
         description="Breakdown of this campaign's AI, telephony, and noise cancellation costs."
         trend={trend}
-        trendLoading={loading}
+        trendLoading={dailyCost.isLoading}
+        trendBars
       />
 
       {/* Per-call costs */}
