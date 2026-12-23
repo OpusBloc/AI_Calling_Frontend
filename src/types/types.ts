@@ -305,8 +305,23 @@ export interface CampaignCallDetailAttempt {
   recording_url: string | null;
   transfer_status: string | null;
   transfer_reason: string | null;
+  /** Representatives dialed during the transfer hunt, oldest hop first. */
+  transfer_attempts?: TransferHuntAttempt[];
   transcript: Array<Record<string, string>>;
   whatsapp_messages: SentWhatsAppMessage[];
+}
+
+export interface TransferHuntAttempt {
+  hunt_index: number;
+  representative_id: string | null;
+  representative_name: string | null;
+  representative_phone: string | null;
+  /** Plivo DialStatus for this one representative (completed = picked up). */
+  status: string | null;
+  hangup_cause: string | null;
+  dial_leg_uuid: string | null;
+  dialed_at: string | null;
+  resolved_at: string | null;
 }
 
 export interface CampaignCallDetail {
