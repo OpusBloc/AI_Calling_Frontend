@@ -1389,8 +1389,14 @@ const showCallbackCall = (callback: CampaignCallbacksResponse["callbacks"][numbe
     openCall(callId);
     return;
   }
+  setSelectedCallId(callbackRowKey(callback));
   setSelectedCallback(callback);
 };
+
+// Same "last opened" marker the call rows use; a callback with no call id
+// (it opens the small callback drawer) is keyed by phone + time instead.
+const callbackRowKey = (callback: CampaignCallbacksResponse["callbacks"][number]) =>
+  callbackCallId(callback) ?? `callback:${callback.phone}:${callback.callback_at ?? ""}`;
 
 const callbackCallId = (callback: CampaignCallbacksResponse["callbacks"][number]) =>
   callRecords?.find((record) => record.id === callback.call_id)?.id ?? callback.call_id;
@@ -1902,7 +1908,12 @@ const callbackPageItems = sortedCallbackItems.slice((callbackPage - 1) * pageSiz
                         showCallbackCall(callback);
                       }
                     }}
-                    className="cursor-pointer outline-none hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--primary)]"
+                    className={clsx(
+                      "cursor-pointer outline-none transition-colors",
+                      callbackRowKey(callback) === selectedCallId
+                        ? "call-row-selected"
+                        : "hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:shadow-[inset_3px_0_0_var(--primary)]",
+                    )}
                   >
                     <td className="px-4 py-3 font-medium text-heading">{callback.lead_name || "Unnamed lead"}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-body">{callback.phone}</td>
@@ -2274,6 +2285,9 @@ function CallDrawer({
   );
 }
 
+/** Plivo hang-up causes that mean the dialled person never picked up. */
+const NOT_ANSWERED_HANGUP = /NO_ANSWER|BUSY|REJECT|NO_USER_RESPONSE|CANCEL|UNALLOCATED|UNREACHABLE|INVALID|FAIL|TIMEOUT/i;
+
 function formatHangupCause(attempt: CampaignCallDetailAttempt): string {
   const cause = displayAttemptText(attempt.plivo.hangup_cause_name);
   if (cause === "Not available") return cause;
@@ -2392,6 +2406,42 @@ function AttemptCard({
             { label: "Machine detected", value: a.plivo.machine_detected == null ? "Not available" : String(a.plivo.machine_detected) },
           ]}
         />
+
+        {(a.transfer_attempts?.length ?? 0) > 0 && (
+          <section className="space-y-2">
+            <h4 className="eyebrow">Representatives dialed</h4>
+            <ol className="space-y-2">
+              {a.transfer_attempts!.map((hop, i) => {
+                const hopStatus = (hop.status ?? "").toLowerCase();
+                // Plivo can report a leg as "completed" that was never picked up (e.g. hang-up cause NO_ANSWER),
+                // so the hang-up cause decides whether the representative really answered.
+                const notReached = NOT_ANSWERED_HANGUP.test(hop.hangup_cause ?? "");
+                const answered = hopStatus === "completed" && !notReached;
+                const pending = !hop.status || hopStatus === "dialing" || hopStatus === "ringing";
+                return (
+                  <li key={`${hop.hunt_index}-${hop.dial_leg_uuid ?? i}`} className="rounded-md bg-raised px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-heading">
+                        {i + 1}. {hop.representative_name || "Unknown representative"}
+                        {hop.representative_phone && (
+                          <span className="tnum ml-2 font-normal text-muted">{hop.representative_phone}</span>
+                        )}
+                      </span>
+                      <Badge tone={answered ? "gain" : pending ? "neutral" : "warn"}>
+                        {answered ? "Answered" : notReached ? humanize(hop.hangup_cause!.toLowerCase()) : hop.status ? humanize(hop.status) : "Pending"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      Dialed {formatDateWithSeconds(hop.dialed_at)}
+                      {hop.resolved_at ? ` · Ended ${formatDateWithSeconds(hop.resolved_at)}` : ""}
+                      {hop.hangup_cause ? ` · ${hop.hangup_cause}` : ""}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
 
         <section className="space-y-2">
           <h4 className="eyebrow">Recording</h4>
